@@ -1,0 +1,18 @@
+# Signing keys - JANGAN di-push
+*.jks
+*.keystore
+
+# Build artifacts sementara
+app_unsigned.apk
+app_aligned.apk
+
+# APK final (upload via GitHub Releases, bukan git)
+MacaVerse_final.apk
+
+# apktool build cache
+MacaVerse/build/
+
+# OS files
+Thumbs.db
+.DS_Store
+desktop.ini

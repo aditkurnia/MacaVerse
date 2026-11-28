@@ -1,0 +1,36 @@
+.class public Lorg/conscrypt/OpenSSLEvpCipherAES$AES$CTR;
+.super Lorg/conscrypt/OpenSSLEvpCipherAES$AES;
+.source "r8-map-id-df1682b23f285712797a1db6a35ff65bfcd8d0e4229853dfa2d05bfe78de770d"
+
+
+# annotations
+.annotation system Ldalvik/annotation/EnclosingClass;
+    value = Lorg/conscrypt/OpenSSLEvpCipherAES$AES;
+.end annotation
+
+.annotation system Ldalvik/annotation/InnerClass;
+    accessFlags = 0x9
+    name = "CTR"
+.end annotation
+
+
+# direct methods
+.method public constructor <init>()V
+    .locals 2
+
+    .line 1
+    sget-object v0, Lorg/conscrypt/OpenSSLEvpCipherAES$Mode;->CTR:Lorg/conscrypt/OpenSSLEvpCipherAES$Mode;
+
+    .line 2
+    .line 3
+    sget-object v1, Lorg/conscrypt/OpenSSLCipher$Padding;->NOPADDING:Lorg/conscrypt/OpenSSLCipher$Padding;
+
+    .line 4
+    .line 5
+    invoke-direct {p0, v0, v1}, Lorg/conscrypt/OpenSSLEvpCipherAES$AES;-><init>(Lorg/conscrypt/OpenSSLEvpCipherAES$Mode;Lorg/conscrypt/OpenSSLCipher$Padding;)V
+
+    .line 6
+    .line 7
+    .line 8
+    return-void
+.end method

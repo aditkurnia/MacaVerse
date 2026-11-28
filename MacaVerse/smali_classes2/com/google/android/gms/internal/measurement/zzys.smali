@@ -1,0 +1,9 @@
+.class public final Lcom/google/android/gms/internal/measurement/zzys;
+.super Ljava/lang/Object;
+.source "r8-map-id-df1682b23f285712797a1db6a35ff65bfcd8d0e4229853dfa2d05bfe78de770d"
+
+
+# instance fields
+.field public zza:Z
+
+.field public zzb:Lcom/google/android/gms/internal/measurement/zzxo;

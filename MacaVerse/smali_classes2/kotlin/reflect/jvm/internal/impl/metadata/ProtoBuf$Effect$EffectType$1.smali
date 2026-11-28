@@ -1,0 +1,54 @@
+.class final Lkotlin/reflect/jvm/internal/impl/metadata/ProtoBuf$Effect$EffectType$1;
+.super Ljava/lang/Object;
+.source "r8-map-id-df1682b23f285712797a1db6a35ff65bfcd8d0e4229853dfa2d05bfe78de770d"
+
+# interfaces
+.implements Lkotlin/reflect/jvm/internal/impl/protobuf/Internal$EnumLiteMap;
+
+
+# annotations
+.annotation system Ldalvik/annotation/EnclosingClass;
+    value = Lkotlin/reflect/jvm/internal/impl/metadata/ProtoBuf$Effect$EffectType;
+.end annotation
+
+.annotation system Ldalvik/annotation/InnerClass;
+    accessFlags = 0x9
+    name = null
+.end annotation
+
+.annotation system Ldalvik/annotation/Signature;
+    value = {
+        "Ljava/lang/Object;",
+        "Lkotlin/reflect/jvm/internal/impl/protobuf/Internal$EnumLiteMap<",
+        "Lkotlin/reflect/jvm/internal/impl/metadata/ProtoBuf$Effect$EffectType;",
+        ">;"
+    }
+.end annotation
+
+
+# virtual methods
+.method public final findValueByNumber(I)Lkotlin/reflect/jvm/internal/impl/metadata/ProtoBuf$Effect$EffectType;
+    .locals 0
+
+    .line 1
+    invoke-static {p1}, Lkotlin/reflect/jvm/internal/impl/metadata/ProtoBuf$Effect$EffectType;->valueOf(I)Lkotlin/reflect/jvm/internal/impl/metadata/ProtoBuf$Effect$EffectType;
+
+    .line 2
+    .line 3
+    .line 4
+    move-result-object p0
+
+    .line 5
+    return-object p0
+.end method
+
+.method public final findValueByNumber(I)Lkotlin/reflect/jvm/internal/impl/protobuf/Internal$EnumLite;
+    .locals 0
+
+    .line 6
+    invoke-static {p1}, Lkotlin/reflect/jvm/internal/impl/metadata/ProtoBuf$Effect$EffectType;->valueOf(I)Lkotlin/reflect/jvm/internal/impl/metadata/ProtoBuf$Effect$EffectType;
+
+    move-result-object p0
+
+    return-object p0
+.end method

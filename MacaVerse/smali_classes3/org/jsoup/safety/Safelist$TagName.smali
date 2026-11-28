@@ -1,0 +1,40 @@
+.class final Lorg/jsoup/safety/Safelist$TagName;
+.super Lorg/jsoup/safety/Safelist$TypedValue;
+.source "r8-map-id-df1682b23f285712797a1db6a35ff65bfcd8d0e4229853dfa2d05bfe78de770d"
+
+
+# annotations
+.annotation system Ldalvik/annotation/EnclosingClass;
+    value = Lorg/jsoup/safety/Safelist;
+.end annotation
+
+.annotation system Ldalvik/annotation/InnerClass;
+    accessFlags = 0x9
+    name = "TagName"
+.end annotation
+
+
+# direct methods
+.method public static valueOf(Ljava/lang/String;)Lorg/jsoup/safety/Safelist$TagName;
+    .locals 1
+
+    .line 1
+    new-instance v0, Lorg/jsoup/safety/Safelist$TagName;
+
+    .line 2
+    .line 3
+    invoke-static {p0}, Lorg/jsoup/internal/Normalizer;->lowerCase(Ljava/lang/String;)Ljava/lang/String;
+
+    .line 4
+    .line 5
+    .line 6
+    move-result-object p0
+
+    .line 7
+    invoke-direct {v0, p0}, Lorg/jsoup/safety/Safelist$TypedValue;-><init>(Ljava/lang/String;)V
+
+    .line 8
+    .line 9
+    .line 10
+    return-object v0
+.end method

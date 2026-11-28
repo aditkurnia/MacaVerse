@@ -1,0 +1,103 @@
+.class public final Lkotlin/reflect/jvm/internal/impl/util/ValueParameterCountCheck$Equals;
+.super Lkotlin/reflect/jvm/internal/impl/util/ValueParameterCountCheck;
+.source "r8-map-id-df1682b23f285712797a1db6a35ff65bfcd8d0e4229853dfa2d05bfe78de770d"
+
+
+# annotations
+.annotation system Ldalvik/annotation/EnclosingClass;
+    value = Lkotlin/reflect/jvm/internal/impl/util/ValueParameterCountCheck;
+.end annotation
+
+.annotation system Ldalvik/annotation/InnerClass;
+    accessFlags = 0x19
+    name = "Equals"
+.end annotation
+
+
+# instance fields
+.field public final n:I
+
+
+# direct methods
+.method public constructor <init>(I)V
+    .locals 2
+
+    .line 1
+    const-string v0, "must have exactly "
+
+    .line 2
+    .line 3
+    const-string v1, " value parameters"
+
+    .line 4
+    .line 5
+    invoke-static {p1, v0, v1}, Landroidx/collection/LongIntMap$$ExternalSyntheticOutline0;->m(ILjava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    .line 6
+    .line 7
+    .line 8
+    move-result-object v0
+
+    .line 9
+    const/4 v1, 0x0
+
+    .line 10
+    invoke-direct {p0, v0, v1}, Lkotlin/reflect/jvm/internal/impl/util/ValueParameterCountCheck;-><init>(Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+
+    .line 11
+    .line 12
+    .line 13
+    iput p1, p0, Lkotlin/reflect/jvm/internal/impl/util/ValueParameterCountCheck$Equals;->n:I
+
+    .line 14
+    .line 15
+    return-void
+.end method
+
+
+# virtual methods
+.method public final check(Lkotlin/reflect/jvm/internal/impl/descriptors/FunctionDescriptor;)Z
+    .locals 0
+
+    .line 1
+    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    .line 2
+    .line 3
+    .line 4
+    invoke-interface {p1}, Lkotlin/reflect/jvm/internal/impl/descriptors/CallableDescriptor;->getValueParameters()Ljava/util/List;
+
+    .line 5
+    .line 6
+    .line 7
+    move-result-object p1
+
+    .line 8
+    invoke-interface {p1}, Ljava/util/List;->size()I
+
+    .line 9
+    .line 10
+    .line 11
+    move-result p1
+
+    .line 12
+    iget p0, p0, Lkotlin/reflect/jvm/internal/impl/util/ValueParameterCountCheck$Equals;->n:I
+
+    .line 13
+    .line 14
+    if-ne p1, p0, :cond_0
+
+    .line 15
+    .line 16
+    const/4 p0, 0x1
+
+    .line 17
+    return p0
+
+    .line 18
+    :cond_0
+    const/4 p0, 0x0
+
+    .line 19
+    return p0
+.end method

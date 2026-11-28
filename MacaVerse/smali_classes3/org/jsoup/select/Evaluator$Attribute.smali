@@ -1,0 +1,94 @@
+.class public final Lorg/jsoup/select/Evaluator$Attribute;
+.super Lorg/jsoup/select/Evaluator;
+.source "r8-map-id-df1682b23f285712797a1db6a35ff65bfcd8d0e4229853dfa2d05bfe78de770d"
+
+
+# annotations
+.annotation system Ldalvik/annotation/EnclosingClass;
+    value = Lorg/jsoup/select/Evaluator;
+.end annotation
+
+.annotation system Ldalvik/annotation/InnerClass;
+    accessFlags = 0x19
+    name = "Attribute"
+.end annotation
+
+
+# instance fields
+.field public final key:Ljava/lang/String;
+
+
+# direct methods
+.method public constructor <init>(Ljava/lang/String;)V
+    .locals 0
+
+    .line 1
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    .line 2
+    .line 3
+    .line 4
+    iput-object p1, p0, Lorg/jsoup/select/Evaluator$Attribute;->key:Ljava/lang/String;
+
+    .line 5
+    .line 6
+    return-void
+.end method
+
+
+# virtual methods
+.method public final cost()I
+    .locals 0
+
+    .line 1
+    const/4 p0, 0x2
+
+    .line 2
+    return p0
+.end method
+
+.method public final matches(Lorg/jsoup/nodes/Element;Lorg/jsoup/nodes/Element;)Z
+    .locals 0
+
+    .line 1
+    iget-object p0, p0, Lorg/jsoup/select/Evaluator$Attribute;->key:Ljava/lang/String;
+
+    .line 2
+    .line 3
+    invoke-virtual {p2, p0}, Lorg/jsoup/nodes/Node;->hasAttr(Ljava/lang/String;)Z
+
+    .line 4
+    .line 5
+    .line 6
+    move-result p0
+
+    .line 7
+    return p0
+.end method
+
+.method public final toString()Ljava/lang/String;
+    .locals 2
+
+    .line 1
+    const-string v0, "["
+
+    .line 2
+    .line 3
+    const-string v1, "]"
+
+    .line 4
+    .line 5
+    iget-object p0, p0, Lorg/jsoup/select/Evaluator$Attribute;->key:Ljava/lang/String;
+
+    .line 6
+    .line 7
+    invoke-static {v0, p0, v1}, Landroidx/collection/LongIntMap$$ExternalSyntheticOutline0;->m(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    .line 8
+    .line 9
+    .line 10
+    move-result-object p0
+
+    .line 11
+    return-object p0
+.end method
