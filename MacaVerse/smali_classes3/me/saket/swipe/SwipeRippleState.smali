@@ -477,7 +477,7 @@
     .line 94
     .line 95
     .line 96
-    const-string v0, "0.21.3"
+    const-string v0, "1.0.0"
 
     .line 97
     .line 98
