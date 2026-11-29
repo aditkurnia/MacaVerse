@@ -191,8 +191,6 @@ data object BerandaTab : Tab {
                         searchQuery = state.toolbarQuery,
                         onSearchQueryChange = viewModel::setToolbarQuery,
                         currentSource = source,
-                        availableSources = availableSources,
-                        onSelectSource = { selectedSourceId = it.id },
                         displayMode = viewModel.displayMode,
                         onDisplayModeChange = { viewModel.displayMode = it },
                         onWebViewClick = onWebViewClick,
@@ -285,10 +283,17 @@ data object BerandaTab : Tab {
                 },
                 header = if (state.toolbarQuery.isNullOrEmpty()) {
                     {
-                        UpdatesFavoriteCarousel(
-                            updates = recentUpdates,
-                            onMangaClick = { mangaId -> navigator.push(MangaScreen(mangaId)) },
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            UpdatesFavoriteCarousel(
+                                updates = recentUpdates,
+                                onMangaClick = { mangaId -> navigator.push(MangaScreen(mangaId)) },
+                            )
+                            EkstensiSelectorRow(
+                                currentSource = source,
+                                availableSources = availableSources,
+                                onSelectSource = { selectedSourceId = it.id },
+                            )
+                        }
                     }
                 } else {
                     null
@@ -353,43 +358,22 @@ private fun BerandaToolbar(
     searchQuery: String?,
     onSearchQueryChange: (String?) -> Unit,
     currentSource: Source,
-    availableSources: List<tachiyomi.domain.source.model.Source>,
-    onSelectSource: (tachiyomi.domain.source.model.Source) -> Unit,
     displayMode: LibraryDisplayMode,
     onDisplayModeChange: (LibraryDisplayMode) -> Unit,
     onWebViewClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onSearch: (String) -> Unit,
 ) {
-    var selectingSource by remember { mutableStateOf(false) }
     var selectingDisplayMode by remember { mutableStateOf(false) }
 
     SearchToolbar(
         titleContent = {
-            Box {
-                TextButton(onClick = { selectingSource = true }) {
-                    Text(
-                        text = "${currentSource.name} ▼",
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                DropdownMenu(
-                    expanded = selectingSource,
-                    onDismissRequest = { selectingSource = false },
-                ) {
-                    availableSources.forEach { item ->
-                        DropdownMenuItem(
-                            text = { Text(text = item.name) },
-                            onClick = {
-                                selectingSource = false
-                                onSelectSource(item)
-                            },
-                        )
-                    }
-                }
-            }
+            Text(
+                text = "MacaVerse",
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         },
         searchQuery = searchQuery,
         onChangeSearchQuery = onSearchQueryChange,
@@ -511,5 +495,44 @@ private fun UpdatesFavoriteCarousel(
             }
         }
         HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun EkstensiSelectorRow(
+    currentSource: Source,
+    availableSources: List<tachiyomi.domain.source.model.Source>,
+    onSelectSource: (tachiyomi.domain.source.model.Source) -> Unit,
+) {
+    var selectingSource by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+            TextButton(onClick = { selectingSource = true }) {
+                Text(
+                    text = "Ekstensi: ${currentSource.name} ▼",
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            DropdownMenu(
+                expanded = selectingSource,
+                onDismissRequest = { selectingSource = false },
+            ) {
+                availableSources.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text(text = item.name) },
+                        onClick = {
+                            selectingSource = false
+                            onSelectSource(item)
+                        },
+                    )
+                }
+            }
+        }
+        HorizontalDivider()
     }
 }
