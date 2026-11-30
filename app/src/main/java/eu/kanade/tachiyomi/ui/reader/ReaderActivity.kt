@@ -50,6 +50,7 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.reader.DisplayRefreshHost
 import eu.kanade.presentation.reader.OrientationSelectDialog
+import eu.kanade.presentation.reader.ReaderCommentsSheet
 import eu.kanade.presentation.reader.ReaderContentOverlay
 import eu.kanade.presentation.reader.ReaderPageActionsDialog
 import eu.kanade.presentation.reader.ReaderPageIndicator
@@ -250,6 +251,7 @@ class ReaderActivity : BaseActivity() {
 
     private fun ReaderActivityBinding.setComposeOverlay(): Unit = composeOverlay.setComposeContent {
         val state by viewModel.state.collectAsState()
+        val commentsState by viewModel.commentsState.collectAsState()
         val showPageNumber by readerPreferences.showPageNumber.collectAsState()
         val settingsviewModel = remember {
             ReaderSettingsViewModel(
@@ -329,6 +331,17 @@ class ReaderActivity : BaseActivity() {
                     onSetAsCover = viewModel::setAsCover,
                     onShare = viewModel::shareImage,
                     onSave = viewModel::saveImage,
+                )
+            }
+            is ReaderViewModel.Dialog.Comments -> {
+                ReaderCommentsSheet(
+                    commentsState = commentsState,
+                    onDismissRequest = onDismissRequest,
+                    onRefresh = viewModel::refreshComments,
+                    onOpenWebView = {
+                        onDismissRequest()
+                        openChapterInWebView()
+                    },
                 )
             }
             null -> {}
@@ -517,6 +530,7 @@ class ReaderActivity : BaseActivity() {
                 menuToggleToast?.cancel()
                 menuToggleToast = toast(if (enabled) MR.strings.on else MR.strings.off)
             },
+            onClickComments = viewModel::openCommentsDialog.takeIf { isHttpSource },
             onClickSettings = viewModel::openSettingsDialog,
         )
     }

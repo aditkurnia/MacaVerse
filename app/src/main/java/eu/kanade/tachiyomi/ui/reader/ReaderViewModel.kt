@@ -37,6 +37,8 @@ import eu.kanade.tachiyomi.data.saver.Location
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.comments.ChapterCommentFetcher
+import eu.kanade.tachiyomi.ui.reader.comments.CommentsLoadState
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
@@ -144,6 +146,9 @@ class ReaderViewModel(
 
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
+
+    private val mutableCommentsState = MutableStateFlow<CommentsLoadState>(CommentsLoadState.Loading)
+    val commentsState = mutableCommentsState.asStateFlow()
 
     /**
      * Ids of the manga and chapter the reader was launched with, taken from the activity intent.
@@ -940,6 +945,32 @@ class ReaderViewModel(
         mutableState.update { it.copy(dialog = Dialog.Settings) }
     }
 
+    fun openCommentsDialog() {
+        mutableState.update { it.copy(dialog = Dialog.Comments) }
+        loadChapterComments()
+    }
+
+    fun refreshComments() {
+        loadChapterComments()
+    }
+
+    private fun loadChapterComments() {
+        val source = getSource()
+        val chapterUrl = getChapterUrl()
+        if (source == null || chapterUrl == null) {
+            mutableCommentsState.value = CommentsLoadState.Error(
+                message = "URL chapter tidak tersedia",
+                chapterUrl = chapterUrl,
+            )
+            return
+        }
+
+        mutableCommentsState.value = CommentsLoadState.Loading
+        viewModelScope.launch {
+            mutableCommentsState.value = ChapterCommentFetcher.fetch(source, chapterUrl)
+        }
+    }
+
     fun closeDialog() {
         mutableState.update { it.copy(dialog = null) }
     }
@@ -1132,6 +1163,7 @@ class ReaderViewModel(
         data object ReadingModeSelect : Dialog
         data object OrientationModeSelect : Dialog
         data class PageActions(val page: ReaderPage) : Dialog
+        data object Comments : Dialog
     }
 
     sealed interface Event {
