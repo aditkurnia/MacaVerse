@@ -22,6 +22,7 @@ import eu.kanade.domain.manga.interactor.SetMangaViewerFlags
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
+import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.service.TrackPreferences
@@ -965,9 +966,19 @@ class ReaderViewModel(
             return
         }
 
+        val mangaUrl = manga?.let {
+            runCatching { source.getMangaUrl(it.toSManga()) }.getOrNull()
+        }
+        val chapterNumber = state.value.currentChapter?.chapter?.chapterNumber
+
         mutableCommentsState.value = CommentsLoadState.Loading
         viewModelScope.launch {
-            mutableCommentsState.value = ChapterCommentFetcher.fetch(source, chapterUrl)
+            mutableCommentsState.value = ChapterCommentFetcher.fetch(
+                source = source,
+                chapterUrl = chapterUrl,
+                mangaUrl = mangaUrl,
+                chapterNumber = chapterNumber,
+            )
         }
     }
 

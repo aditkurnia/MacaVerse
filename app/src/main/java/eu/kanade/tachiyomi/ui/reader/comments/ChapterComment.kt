@@ -75,10 +75,15 @@ object ChapterCommentFetcher {
         isLenient = true
     }
 
-    suspend fun fetch(source: HttpSource, chapterUrl: String): CommentsLoadState {
+    suspend fun fetch(
+        source: HttpSource,
+        chapterUrl: String,
+        mangaUrl: String? = null,
+        chapterNumber: Double? = null,
+    ): CommentsLoadState {
         return withContext(Dispatchers.IO) {
             if (isVoraToon(source, chapterUrl)) {
-                fetchVoraToon(source, chapterUrl)
+                fetchVoraToon(source, chapterUrl, mangaUrl, chapterNumber)
             } else {
                 CommentsLoadState.Unsupported(
                     sourceName = source.name,
@@ -93,31 +98,58 @@ object ChapterCommentFetcher {
             chapterUrl.contains("voratoon", ignoreCase = true)
     }
 
-    private suspend fun fetchVoraToon(source: HttpSource, chapterUrl: String): CommentsLoadState {
-        return try {
-            val response = source.client.newCall(GET(chapterUrl, source.headers)).awaitSuccess()
-            val html = response.body.string()
-
-            val rawArray = extractVoraToonCommentsJson(html)
-                ?: return CommentsLoadState.Success(
-                    comments = emptyList(),
-                    sourceName = source.name,
-                    chapterUrl = chapterUrl,
-                )
-
-            val dtos = json.decodeFromString<List<VoraToonCommentDto>>(rawArray)
-            CommentsLoadState.Success(
-                comments = dtos.map { it.toDomain() },
-                sourceName = source.name,
-                chapterUrl = chapterUrl,
-            )
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "Failed to load VoraToon comments" }
-            CommentsLoadState.Error(
-                message = e.message ?: "Gagal memuat komentar",
-                chapterUrl = chapterUrl,
-            )
+    private suspend fun fetchVoraToon(
+        source: HttpSource,
+        chapterUrl: String,
+        mangaUrl: String?,
+        chapterNumber: Double?,
+    ): CommentsLoadState {
+        val candidateUrls = buildList {
+            add(chapterUrl)
+            if (!mangaUrl.isNullOrBlank()) {
+                val cleanMangaUrl = mangaUrl.trimEnd('/')
+                if (chapterNumber != null && chapterNumber >= 0.0) {
+                    val chStr = if (chapterNumber % 1.0 == 0.0) {
+                        chapterNumber.toLong().toString()
+                    } else {
+                        chapterNumber.toString()
+                    }
+                    val altUrl = "$cleanMangaUrl/chapter/$chStr"
+                    if (altUrl != chapterUrl) add(altUrl)
+                }
+                if (cleanMangaUrl != chapterUrl) add(cleanMangaUrl)
+            }
         }
+
+        var lastError: Exception? = null
+        for (url in candidateUrls) {
+            try {
+                val response = source.client.newCall(GET(url, source.headers)).awaitSuccess()
+                val html = response.body.string()
+
+                val rawArray = extractVoraToonCommentsJson(html)
+                    ?: return CommentsLoadState.Success(
+                        comments = emptyList(),
+                        sourceName = source.name,
+                        chapterUrl = url,
+                    )
+
+                val dtos = json.decodeFromString<List<VoraToonCommentDto>>(rawArray)
+                return CommentsLoadState.Success(
+                    comments = dtos.map { it.toDomain() },
+                    sourceName = source.name,
+                    chapterUrl = url,
+                )
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Failed to load VoraToon comments from $url" }
+                lastError = e
+            }
+        }
+
+        return CommentsLoadState.Error(
+            message = lastError?.message ?: "Gagal memuat komentar",
+            chapterUrl = chapterUrl,
+        )
     }
 
     private fun VoraToonCommentDto.toDomain(): ChapterComment {
@@ -154,7 +186,7 @@ object ChapterCommentFetcher {
     private fun extractJsonArray(source: String, marker: String): String? {
         val markerIdx = source.indexOf(marker)
         if (markerIdx < 0) return null
-        val start = markerIdx + marker.length - 1 // points to '['
+        val start = markerIdx + marker.length - 1
         var depth = 0
         var inString = false
         var i = start
@@ -182,11 +214,67 @@ object ChapterCommentFetcher {
     }
 
     private fun unescapeNextJsString(raw: String): String {
-        return raw
-            .replace("\\\\\"", "\u0000")
-            .replace("\\\"", "\"")
-            .replace("\u0000", "\\\"")
-            .replace("\\\\n", "\n")
-            .replace("\\u0026", "&")
+        val sb = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val c = raw[i]
+            if (c == '\\' && i + 1 < raw.length) {
+                when (val next = raw[i + 1]) {
+                    '\\' -> {
+                        sb.append('\\')
+                        i += 2
+                    }
+                    '"' -> {
+                        sb.append('"')
+                        i += 2
+                    }
+                    '/' -> {
+                        sb.append('/')
+                        i += 2
+                    }
+                    'n' -> {
+                        sb.append('\n')
+                        i += 2
+                    }
+                    'r' -> {
+                        sb.append('\r')
+                        i += 2
+                    }
+                    't' -> {
+                        sb.append('\t')
+                        i += 2
+                    }
+                    'b' -> {
+                        sb.append('\b')
+                        i += 2
+                    }
+                    'f' -> {
+                        sb.append('\u000C')
+                        i += 2
+                    }
+                    'u' -> {
+                        if (i + 5 < raw.length) {
+                            val hex = raw.substring(i + 2, i + 6)
+                            val code = hex.toIntOrNull(16)
+                            if (code != null) {
+                                sb.append(code.toChar())
+                                i += 6
+                                continue
+                            }
+                        }
+                        sb.append('\\').append(next)
+                        i += 2
+                    }
+                    else -> {
+                        sb.append('\\').append(next)
+                        i += 2
+                    }
+                }
+            } else {
+                sb.append(c)
+                i++
+            }
+        }
+        return sb.toString()
     }
 }
