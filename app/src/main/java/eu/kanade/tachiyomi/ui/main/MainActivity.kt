@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import eu.kanade.tachiyomi.data.broadcast.AdminBroadcast
 import eu.kanade.tachiyomi.data.broadcast.AdminBroadcastManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,6 +66,7 @@ import androidx.core.util.Consumer
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -556,12 +558,20 @@ class MainActivity : BaseActivity() {
         val uriHandler = LocalUriHandler.current
         var activeBroadcast by remember { mutableStateOf<AdminBroadcast?>(null) }
 
-        LaunchedEffect(Unit) {
-            val broadcast = AdminBroadcastManager.fetchLatest(context) ?: return@LaunchedEffect
-            AdminBroadcastManager.showAndroidNotificationIfNeeded(context, broadcast)
-            if (AdminBroadcastManager.shouldShowDialog(context, broadcast)) {
-                activeBroadcast = broadcast
+        DisposableEffect(Unit) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    lifecycleScope.launch {
+                        val broadcast = AdminBroadcastManager.fetchLatest(context) ?: return@launch
+                        AdminBroadcastManager.showAndroidNotificationIfNeeded(context, broadcast)
+                        if (AdminBroadcastManager.shouldShowDialog(context, broadcast)) {
+                            activeBroadcast = broadcast
+                        }
+                    }
+                }
             }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
         }
 
         val broadcast = activeBroadcast ?: return

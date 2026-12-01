@@ -16,6 +16,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.app.di.appGraph
+import okhttp3.CacheControl
 import tachiyomi.core.common.util.system.logcat
 
 @Serializable
@@ -44,7 +45,9 @@ object AdminBroadcastManager {
         return withContext(Dispatchers.IO) {
             try {
                 val client = context.applicationContext.appGraph.networkHelper.client
-                val response = client.newCall(GET(BROADCAST_URL)).awaitSuccess()
+                val url = "$BROADCAST_URL?t=${System.currentTimeMillis()}"
+                val request = GET(url, cache = CacheControl.FORCE_NETWORK)
+                val response = client.newCall(request).awaitSuccess()
                 val body = response.body.string()
                 json.decodeFromString<AdminBroadcast>(body)
             } catch (e: Exception) {
@@ -77,6 +80,8 @@ object AdminBroadcastManager {
             setContentText(broadcast.message)
             setStyle(NotificationCompat.BigTextStyle().bigText(broadcast.message))
             priority = NotificationCompat.PRIORITY_HIGH
+            setDefaults(NotificationCompat.DEFAULT_ALL)
+            setCategory(NotificationCompat.CATEGORY_MESSAGE)
             setContentIntent(pendingIntent)
             setAutoCancel(true)
         }

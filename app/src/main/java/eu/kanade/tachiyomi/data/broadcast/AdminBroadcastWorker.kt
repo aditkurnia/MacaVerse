@@ -29,13 +29,13 @@ class AdminBroadcastWorker(
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
 
-            val request = PeriodicWorkRequestBuilder<AdminBroadcastWorker>(6, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<AdminBroadcastWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(constraints)
                 .build()
 
             context.workManager.enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request,
             )
         }
