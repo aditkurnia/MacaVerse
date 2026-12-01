@@ -33,12 +33,16 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import eu.kanade.tachiyomi.data.broadcast.AdminBroadcast
+import eu.kanade.tachiyomi.data.broadcast.AdminBroadcastManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -313,6 +317,7 @@ class MainActivity : BaseActivity() {
                     if (isLaunch) CheckForUpdates()
                     ShowOnboarding()
                     ShowDonationCampaign()
+                    ShowAdminBroadcast()
                 }
             }
         }
@@ -543,6 +548,62 @@ class MainActivity : BaseActivity() {
             } catch (_: PackageManager.NameNotFoundException) {
             }
         }
+    }
+
+    @Composable
+    private fun ShowAdminBroadcast() {
+        val context = LocalContext.current
+        val uriHandler = LocalUriHandler.current
+        var activeBroadcast by remember { mutableStateOf<AdminBroadcast?>(null) }
+
+        LaunchedEffect(Unit) {
+            val broadcast = AdminBroadcastManager.fetchLatest(context) ?: return@LaunchedEffect
+            AdminBroadcastManager.showAndroidNotificationIfNeeded(context, broadcast)
+            if (AdminBroadcastManager.shouldShowDialog(context, broadcast)) {
+                activeBroadcast = broadcast
+            }
+        }
+
+        val broadcast = activeBroadcast ?: return
+        val dismissBroadcast = {
+            AdminBroadcastManager.markDialogSeen(context, broadcast.id)
+            activeBroadcast = null
+        }
+
+        AlertDialog(
+            onDismissRequest = dismissBroadcast,
+            title = { Text(text = broadcast.title) },
+            text = {
+                Text(
+                    text = broadcast.message,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                val link = broadcast.url?.takeIf { it.isNotBlank() }
+                if (link != null) {
+                    Button(
+                        onClick = {
+                            dismissBroadcast()
+                            uriHandler.openUri(link)
+                        },
+                    ) {
+                        Text(text = "Buka Link")
+                    }
+                } else {
+                    Button(onClick = dismissBroadcast) {
+                        Text(text = "Tutup")
+                    }
+                }
+            },
+            dismissButton = {
+                if (!broadcast.url.isNullOrBlank()) {
+                    TextButton(onClick = dismissBroadcast) {
+                        Text(text = "Tutup")
+                    }
+                }
+            },
+        )
     }
 
     /**
