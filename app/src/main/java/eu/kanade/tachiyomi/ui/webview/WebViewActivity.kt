@@ -103,8 +103,9 @@ class WebViewActivity : BaseActivity() {
                     ) {
                         val cm = CookieManager.getInstance()
                         cm.flush()
-                        val cookies = cm.getCookie("https://macaverse.my.id")
-                        if (cookies?.contains("komik_user_session=") == true) {
+                        val cookies = cm.getCookie("https://macaverse.my.id/api/comments")
+                            ?: cm.getCookie("https://macaverse.my.id")
+                        if (cookies?.contains("komik_user_session") == true) {
                             toast("Login berhasil!")
                             finish()
                         }
@@ -123,6 +124,7 @@ class WebViewActivity : BaseActivity() {
     }
 
     override fun finish() {
+        CookieManager.getInstance().flush()
         super.finish()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(

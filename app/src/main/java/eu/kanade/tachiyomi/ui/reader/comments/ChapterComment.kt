@@ -263,7 +263,8 @@ object ChapterCommentFetcher {
         val cookie = runCatching {
             val cm = CookieManager.getInstance()
             cm.flush()
-            cm.getCookie(VPS_BASE_URL)
+            cm.getCookie("$VPS_BASE_URL/api/comments")
+                ?: cm.getCookie(VPS_BASE_URL)
                 ?: cm.getCookie("https://www.macaverse.my.id")
         }.getOrNull()
         if (!cookie.isNullOrBlank()) {
