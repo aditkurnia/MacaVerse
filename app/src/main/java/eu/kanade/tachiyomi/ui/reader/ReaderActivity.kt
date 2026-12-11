@@ -69,6 +69,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
+import eu.kanade.tachiyomi.ui.reader.comments.ChapterCommentFetcher
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
@@ -252,6 +253,7 @@ class ReaderActivity : BaseActivity() {
     private fun ReaderActivityBinding.setComposeOverlay(): Unit = composeOverlay.setComposeContent {
         val state by viewModel.state.collectAsState()
         val commentsState by viewModel.commentsState.collectAsState()
+        val isPostingComment by viewModel.isPostingComment.collectAsState()
         val showPageNumber by readerPreferences.showPageNumber.collectAsState()
         val settingsviewModel = remember {
             ReaderSettingsViewModel(
@@ -336,12 +338,23 @@ class ReaderActivity : BaseActivity() {
             is ReaderViewModel.Dialog.Comments -> {
                 ReaderCommentsSheet(
                     commentsState = commentsState,
+                    isPosting = isPostingComment,
                     onDismissRequest = onDismissRequest,
                     onRefresh = viewModel::refreshComments,
                     onOpenWebView = {
                         onDismissRequest()
                         openChapterInWebView()
                     },
+                    onOpenLogin = {
+                        val intent = WebViewActivity.newIntent(
+                            this@ReaderActivity,
+                            ChapterCommentFetcher.VPS_LOGIN_URL,
+                            title = "Login MacaVerse",
+                        )
+                        startActivity(intent)
+                    },
+                    onPostComment = viewModel::postComment,
+                    onToggleLike = viewModel::toggleCommentLike,
                 )
             }
             null -> {}
@@ -372,6 +385,9 @@ class ReaderActivity : BaseActivity() {
         super.onResume()
         viewModel.restartReadTimer()
         setMenuVisibility(viewModel.state.value.menuVisible)
+        if (viewModel.state.value.dialog is ReaderViewModel.Dialog.Comments) {
+            viewModel.refreshComments()
+        }
     }
 
     /**
@@ -530,7 +546,7 @@ class ReaderActivity : BaseActivity() {
                 menuToggleToast?.cancel()
                 menuToggleToast = toast(if (enabled) MR.strings.on else MR.strings.off)
             },
-            onClickComments = viewModel::openCommentsDialog.takeIf { isHttpSource },
+            onClickComments = viewModel::openCommentsDialog,
             onClickSettings = viewModel::openSettingsDialog,
         )
     }

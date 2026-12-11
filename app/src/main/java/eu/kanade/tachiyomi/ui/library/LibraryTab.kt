@@ -5,14 +5,30 @@ import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab as MaterialTab
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +58,7 @@ import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
@@ -82,6 +99,51 @@ data object LibraryTab : Tab {
 
     @Composable
     override fun Content() {
+        var subTabIndex by rememberSaveable { mutableIntStateOf(0) }
+
+        LaunchedEffect(Unit) {
+            subTabEvent.receiveAsFlow().collectLatest { targetIndex ->
+                subTabIndex = targetIndex
+            }
+        }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                tonalElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                PrimaryTabRow(
+                    selectedTabIndex = subTabIndex,
+                    modifier = Modifier.statusBarsPadding(),
+                ) {
+                    MaterialTab(
+                        selected = subTabIndex == 0,
+                        onClick = { subTabIndex = 0 },
+                        text = { Text(text = stringResource(MR.strings.label_library)) },
+                    )
+                    MaterialTab(
+                        selected = subTabIndex == 1,
+                        onClick = { subTabIndex = 1 },
+                        text = { Text(text = stringResource(MR.strings.label_recent_updates)) },
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .consumeWindowInsets(WindowInsets.statusBars),
+            ) {
+                if (subTabIndex == 0) {
+                    LibraryContentTab()
+                } else {
+                    UpdatesTab.Content()
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun LibraryContentTab() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
@@ -287,4 +349,13 @@ data object LibraryTab : Tab {
     // For opening settings sheet in LibraryController
     private val requestSettingsSheetEvent = Channel<Unit>()
     private suspend fun requestOpenSettingsSheet() = requestSettingsSheetEvent.send(Unit)
+
+    private val subTabEvent = Channel<Int>(Channel.CONFLATED)
+    fun showLibrary() {
+        subTabEvent.trySend(0)
+    }
+
+    fun showUpdates() {
+        subTabEvent.trySend(1)
+    }
 }

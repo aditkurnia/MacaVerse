@@ -1,14 +1,34 @@
 package eu.kanade.tachiyomi.ui.reader.comments
 
+import android.webkit.CookieManager
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import logcat.LogPriority
+import okhttp3.CacheControl
+import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.system.logcat
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class VpsUser(
+    val id: Long,
+    val name: String,
+    val email: String? = null,
+    val avatarUrl: String? = null,
+)
 
 data class ChapterComment(
     val id: Long,
@@ -16,8 +36,13 @@ data class ChapterComment(
     val authorUsername: String?,
     val avatarUrl: String?,
     val content: String,
+    val imageUrl: String? = null,
     val createdAt: String,
     val isSpoiler: Boolean = false,
+    val isExternal: Boolean = false,
+    val isAdminReply: Boolean = false,
+    val likesCount: Int = 0,
+    val likedByMe: Boolean = false,
     val replies: List<ChapterComment> = emptyList(),
 )
 
@@ -25,13 +50,10 @@ sealed interface CommentsLoadState {
     data object Loading : CommentsLoadState
     data class Success(
         val comments: List<ChapterComment>,
-        val sourceName: String,
-        val chapterUrl: String,
-    ) : CommentsLoadState
-
-    data class Unsupported(
-        val sourceName: String,
-        val chapterUrl: String,
+        val currentUser: VpsUser?,
+        val targetKey: String,
+        val sourceName: String?,
+        val chapterUrl: String?,
     ) : CommentsLoadState
 
     data class Error(
@@ -39,6 +61,42 @@ sealed interface CommentsLoadState {
         val chapterUrl: String?,
     ) : CommentsLoadState
 }
+
+@Serializable
+private data class VpsCommentsResponseDto(
+    val comments: List<VpsCommentDto> = emptyList(),
+    val currentUser: VpsUserDto? = null,
+)
+
+@Serializable
+private data class VpsCommentDto(
+    val id: Long = 0,
+    val targetKey: String = "",
+    val userId: Long = 0,
+    val parentId: Long? = null,
+    val isAdminReply: Int = 0,
+    val authorName: String = "Anonim",
+    val authorAvatar: String? = null,
+    val content: String = "",
+    val imageUrl: String? = null,
+    val likesCount: Int = 0,
+    val likedByMe: Boolean = false,
+    val createdAt: Long = 0,
+)
+
+@Serializable
+private data class VpsUserDto(
+    val id: Long = 0,
+    val name: String = "",
+    val email: String? = null,
+    val avatarUrl: String? = null,
+)
+
+@Serializable
+private data class VpsLikeResponseDto(
+    val liked: Boolean = false,
+    val likesCount: Int = 0,
+)
 
 @Serializable
 private data class VoraToonCommentDto(
@@ -70,27 +128,196 @@ private data class VoraToonUserMetaDto(
 
 object ChapterCommentFetcher {
 
+    const val VPS_BASE_URL = "https://macaverse.my.id"
+    const val VPS_LOGIN_URL = "$VPS_BASE_URL/api/auth/google"
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
     }
 
+    fun buildTargetKey(mangaTitle: String, chapterNumber: Double?): String {
+        val normalizedKey = mangaTitle
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .ifBlank { "unknown" }
+
+        return if (chapterNumber != null && chapterNumber >= 0.0) {
+            val chStr = if (chapterNumber % 1.0 == 0.0) {
+                chapterNumber.toLong().toString()
+            } else {
+                chapterNumber.toString()
+            }
+            "comic:$normalizedKey:ch:$chStr"
+        } else {
+            "comic:$normalizedKey"
+        }
+    }
+
     suspend fun fetch(
-        source: HttpSource,
-        chapterUrl: String,
+        client: OkHttpClient,
+        source: HttpSource?,
+        mangaTitle: String,
+        chapterUrl: String?,
         mangaUrl: String? = null,
         chapterNumber: Double? = null,
     ): CommentsLoadState {
         return withContext(Dispatchers.IO) {
-            if (isVoraToon(source, chapterUrl)) {
-                fetchVoraToon(source, chapterUrl, mangaUrl, chapterNumber)
+            val targetKey = buildTargetKey(mangaTitle, chapterNumber)
+            val vpsResult = runCatching { fetchVpsComments(client, targetKey) }
+            val voraToonComments = if (source != null && chapterUrl != null && isVoraToon(source, chapterUrl)) {
+                runCatching { fetchVoraToonComments(source, chapterUrl, mangaUrl, chapterNumber) }
+                    .getOrDefault(emptyList())
             } else {
-                CommentsLoadState.Unsupported(
-                    sourceName = source.name,
-                    chapterUrl = chapterUrl,
+                emptyList()
+            }
+
+            vpsResult.fold(
+                onSuccess = { (vpsComments, user) ->
+                    CommentsLoadState.Success(
+                        comments = vpsComments + voraToonComments,
+                        currentUser = user,
+                        targetKey = targetKey,
+                        sourceName = source?.name,
+                        chapterUrl = chapterUrl,
+                    )
+                },
+                onFailure = { err ->
+                    logcat(LogPriority.WARN, err) { "Failed to load VPS comments for $targetKey" }
+                    if (voraToonComments.isNotEmpty()) {
+                        CommentsLoadState.Success(
+                            comments = voraToonComments,
+                            currentUser = null,
+                            targetKey = targetKey,
+                            sourceName = source?.name,
+                            chapterUrl = chapterUrl,
+                        )
+                    } else {
+                        CommentsLoadState.Error(
+                            message = err.message ?: "Gagal memuat komentar",
+                            chapterUrl = chapterUrl,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    suspend fun postComment(
+        client: OkHttpClient,
+        targetKey: String,
+        content: String,
+        parentId: Long? = null,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = buildJsonObject {
+                put("targetKey", targetKey)
+                put("content", content)
+                if (parentId != null) {
+                    put("parentId", parentId)
+                } else {
+                    put("parentId", null as String?)
+                }
+                put("imageUrl", "")
+            }.toString()
+
+            val body = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = POST(
+                url = "$VPS_BASE_URL/api/comments",
+                headers = vpsHeaders(),
+                body = body,
+                cache = CacheControl.FORCE_NETWORK,
+            )
+            client.newCall(request).awaitSuccess().close()
+        }
+    }
+
+    suspend fun toggleLike(
+        client: OkHttpClient,
+        commentId: Long,
+    ): Result<Pair<Boolean, Int>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val emptyBody = "".toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = POST(
+                url = "$VPS_BASE_URL/api/comments/$commentId/like",
+                headers = vpsHeaders(),
+                body = emptyBody,
+                cache = CacheControl.FORCE_NETWORK,
+            )
+            val response = client.newCall(request).awaitSuccess()
+            val dto = json.decodeFromString<VpsLikeResponseDto>(response.body.string())
+            dto.liked to dto.likesCount
+        }
+    }
+
+    private fun vpsHeaders(): Headers {
+        val builder = Headers.Builder()
+        val cookie = runCatching { CookieManager.getInstance().getCookie(VPS_BASE_URL) }.getOrNull()
+        if (!cookie.isNullOrBlank()) {
+            builder.add("Cookie", cookie)
+        }
+        return builder.build()
+    }
+
+    private suspend fun fetchVpsComments(
+        client: OkHttpClient,
+        targetKey: String,
+    ): Pair<List<ChapterComment>, VpsUser?> {
+        val encodedKey = URLEncoder.encode(targetKey, "UTF-8")
+        val url = "$VPS_BASE_URL/api/comments?targetKey=$encodedKey"
+        val request = GET(
+            url = url,
+            headers = vpsHeaders(),
+            cache = CacheControl.FORCE_NETWORK,
+        )
+        val response = client.newCall(request).awaitSuccess()
+        val dto = json.decodeFromString<VpsCommentsResponseDto>(response.body.string())
+
+        val repliesMap = dto.comments
+            .filter { it.parentId != null }
+            .groupBy { it.parentId!! }
+
+        val topLevel = dto.comments
+            .filter { it.parentId == null }
+            .map { parent ->
+                parent.toDomain(
+                    replies = repliesMap[parent.id].orEmpty().map { it.toDomain(emptyList()) },
                 )
             }
+
+        val user = dto.currentUser?.let {
+            VpsUser(
+                id = it.id,
+                name = it.name,
+                email = it.email,
+                avatarUrl = it.avatarUrl,
+            )
         }
+        return topLevel to user
+    }
+
+    private fun VpsCommentDto.toDomain(replies: List<ChapterComment>): ChapterComment {
+        val formattedDate = if (createdAt > 0) {
+            SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(createdAt * 1000L))
+        } else {
+            ""
+        }
+        return ChapterComment(
+            id = id,
+            authorName = authorName.ifBlank { "Anonim" },
+            authorUsername = null,
+            avatarUrl = authorAvatar?.takeIf { it.isNotBlank() },
+            content = content,
+            imageUrl = imageUrl?.takeIf { it.isNotBlank() },
+            createdAt = formattedDate,
+            isSpoiler = false,
+            isExternal = false,
+            isAdminReply = isAdminReply == 1,
+            likesCount = likesCount,
+            likedByMe = likedByMe,
+            replies = replies,
+        )
     }
 
     private fun isVoraToon(source: HttpSource, chapterUrl: String): Boolean {
@@ -98,12 +325,12 @@ object ChapterCommentFetcher {
             chapterUrl.contains("voratoon", ignoreCase = true)
     }
 
-    private suspend fun fetchVoraToon(
+    private suspend fun fetchVoraToonComments(
         source: HttpSource,
         chapterUrl: String,
         mangaUrl: String?,
         chapterNumber: Double?,
-    ): CommentsLoadState {
+    ): List<ChapterComment> {
         val candidateUrls = buildList {
             add(chapterUrl)
             if (!mangaUrl.isNullOrBlank()) {
@@ -121,35 +348,19 @@ object ChapterCommentFetcher {
             }
         }
 
-        var lastError: Exception? = null
         for (url in candidateUrls) {
             try {
                 val response = source.client.newCall(GET(url, source.headers)).awaitSuccess()
                 val html = response.body.string()
 
-                val rawArray = extractVoraToonCommentsJson(html)
-                    ?: return CommentsLoadState.Success(
-                        comments = emptyList(),
-                        sourceName = source.name,
-                        chapterUrl = url,
-                    )
-
+                val rawArray = extractVoraToonCommentsJson(html) ?: return emptyList()
                 val dtos = json.decodeFromString<List<VoraToonCommentDto>>(rawArray)
-                return CommentsLoadState.Success(
-                    comments = dtos.map { it.toDomain() },
-                    sourceName = source.name,
-                    chapterUrl = url,
-                )
+                return dtos.map { it.toDomain() }
             } catch (e: Exception) {
                 logcat(LogPriority.WARN, e) { "Failed to load VoraToon comments from $url" }
-                lastError = e
             }
         }
-
-        return CommentsLoadState.Error(
-            message = lastError?.message ?: "Gagal memuat komentar",
-            chapterUrl = chapterUrl,
-        )
+        return emptyList()
     }
 
     private fun VoraToonCommentDto.toDomain(): ChapterComment {
@@ -160,13 +371,14 @@ object ChapterCommentFetcher {
         val avatar = (user?.avatarUrl ?: user?.metadata?.avatarUrl)
             ?.replace("\\u0026", "&")
         return ChapterComment(
-            id = id,
+            id = -id - 1L, // negative id to avoid colliding with VPS comment ids
             authorName = name,
             authorUsername = user?.metadata?.username,
             avatarUrl = avatar,
             content = content,
             createdAt = createdAt.take(10),
             isSpoiler = isSpoiler,
+            isExternal = true,
             replies = replies.map { it.toDomain() },
         )
     }

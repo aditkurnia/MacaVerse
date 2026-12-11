@@ -80,6 +80,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import mihon.app.di.appGraph
 import mihon.core.metro.AppCoroutineScope
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
@@ -150,6 +151,9 @@ class ReaderViewModel(
 
     private val mutableCommentsState = MutableStateFlow<CommentsLoadState>(CommentsLoadState.Loading)
     val commentsState = mutableCommentsState.asStateFlow()
+
+    private val mutableIsPostingComment = MutableStateFlow(false)
+    val isPostingComment = mutableIsPostingComment.asStateFlow()
 
     /**
      * Ids of the manga and chapter the reader was launched with, taken from the activity intent.
@@ -955,26 +959,67 @@ class ReaderViewModel(
         loadChapterComments()
     }
 
+    fun postComment(content: String, parentId: Long? = null) {
+        val current = commentsState.value as? CommentsLoadState.Success ?: return
+        if (mutableIsPostingComment.value) return
+
+        mutableIsPostingComment.value = true
+        viewModelScope.launch {
+            val client = context.applicationContext.appGraph.networkHelper.client
+            ChapterCommentFetcher.postComment(
+                client = client,
+                targetKey = current.targetKey,
+                content = content,
+                parentId = parentId,
+            )
+            mutableIsPostingComment.value = false
+            loadChapterComments()
+        }
+    }
+
+    fun toggleCommentLike(commentId: Long) {
+        val current = commentsState.value as? CommentsLoadState.Success ?: return
+        viewModelScope.launch {
+            val client = context.applicationContext.appGraph.networkHelper.client
+            ChapterCommentFetcher.toggleLike(client, commentId).onSuccess { (liked, count) ->
+                val updated = current.comments.map { item ->
+                    if (item.id == commentId) {
+                        item.copy(likedByMe = liked, likesCount = count)
+                    } else {
+                        item
+                    }
+                }
+                mutableCommentsState.value = current.copy(comments = updated)
+            }
+        }
+    }
+
     private fun loadChapterComments() {
-        val source = getSource()
-        val chapterUrl = getChapterUrl()
-        if (source == null || chapterUrl == null) {
+        val mangaObj = manga
+        if (mangaObj == null) {
             mutableCommentsState.value = CommentsLoadState.Error(
-                message = "URL chapter tidak tersedia",
-                chapterUrl = chapterUrl,
+                message = "Data komik belum siap",
+                chapterUrl = null,
             )
             return
         }
 
-        val mangaUrl = manga?.let {
-            runCatching { source.getMangaUrl(it.toSManga()) }.getOrNull()
+        val source = getSource()
+        val chapterUrl = getChapterUrl()
+        val mangaUrl = if (source != null) {
+            runCatching { source.getMangaUrl(mangaObj.toSManga()) }.getOrNull()
+        } else {
+            null
         }
         val chapterNumber = state.value.currentChapter?.chapter?.chapterNumber
 
         mutableCommentsState.value = CommentsLoadState.Loading
         viewModelScope.launch {
+            val client = context.applicationContext.appGraph.networkHelper.client
             mutableCommentsState.value = ChapterCommentFetcher.fetch(
+                client = client,
                 source = source,
+                mangaTitle = mangaObj.title,
                 chapterUrl = chapterUrl,
                 mangaUrl = mangaUrl,
                 chapterNumber = chapterNumber,

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,8 +29,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,18 +50,26 @@ import coil3.compose.AsyncImage
 import eu.kanade.tachiyomi.ui.reader.comments.ChapterComment
 import eu.kanade.tachiyomi.ui.reader.comments.CommentsLoadState
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.roundedfilled.Favorite
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderCommentsSheet(
     commentsState: CommentsLoadState,
+    isPosting: Boolean,
     onDismissRequest: () -> Unit,
     onRefresh: () -> Unit,
     onOpenWebView: () -> Unit,
+    onOpenLogin: () -> Unit,
+    onPostComment: (content: String, parentId: Long?) -> Unit,
+    onToggleLike: (commentId: Long) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var commentText by remember { mutableStateOf("") }
+    var replyingTo by remember { mutableStateOf<ChapterComment?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -67,8 +78,9 @@ fun ReaderCommentsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 260.dp, max = 560.dp)
-                .navigationBarsPadding(),
+                .heightIn(min = 280.dp, max = 600.dp)
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
             Row(
                 modifier = Modifier
@@ -92,11 +104,18 @@ fun ReaderCommentsSheet(
                         contentDescription = "Muat ulang",
                     )
                 }
-                IconButton(onClick = onOpenWebView) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.Public,
-                        contentDescription = "Buka di WebView",
-                    )
+                val hasChapterUrl = when (commentsState) {
+                    is CommentsLoadState.Success -> !commentsState.chapterUrl.isNullOrBlank()
+                    is CommentsLoadState.Error -> !commentsState.chapterUrl.isNullOrBlank()
+                    CommentsLoadState.Loading -> false
+                }
+                if (hasChapterUrl) {
+                    IconButton(onClick = onOpenWebView) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Public,
+                            contentDescription = "Buka di WebView",
+                        )
+                    }
                 }
             }
 
@@ -125,56 +144,125 @@ fun ReaderCommentsSheet(
                 }
 
                 is CommentsLoadState.Success -> {
-                    if (commentsState.comments.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(200.dp)
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "Belum ada komentar untuk chapter ini.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(
-                                items = commentsState.comments,
-                                key = { it.id },
-                            ) { comment ->
-                                CommentItemCard(comment = comment)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false),
+                    ) {
+                        if (commentsState.comments.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(160.dp)
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "Belum ada komentar. Jadilah yang pertama berkomentar!",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(
+                                    items = commentsState.comments,
+                                    key = { it.id },
+                                ) { comment ->
+                                    CommentItemCard(
+                                        comment = comment,
+                                        canInteract = commentsState.currentUser != null && !comment.isExternal,
+                                        onReply = { replyingTo = comment },
+                                        onToggleLike = { onToggleLike(comment.id) },
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                is CommentsLoadState.Unsupported -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = "Komentar native untuk ${commentsState.sourceName} belum tersedia.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = "Kamu tetap bisa membaca dan menulis komentar langsung lewat halaman WebView.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Button(onClick = onOpenWebView) {
-                            Text(text = "Buka Komentar di WebView")
+                    HorizontalDivider()
+
+                    if (commentsState.currentUser != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val replyTarget = replyingTo
+                            if (replyTarget != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "Membalas ${replyTarget.authorName}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = { replyingTo = null }) {
+                                        Text(text = "Batal")
+                                    }
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                OutlinedTextField(
+                                    value = commentText,
+                                    onValueChange = { commentText = it },
+                                    placeholder = { Text("Tulis komentar sebagai ${commentsState.currentUser.name}...") },
+                                    maxLines = 3,
+                                    enabled = !isPosting,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Button(
+                                    onClick = {
+                                        val text = commentText.trim()
+                                        if (text.isNotEmpty()) {
+                                            onPostComment(text, replyingTo?.id)
+                                            commentText = ""
+                                            replyingTo = null
+                                        }
+                                    },
+                                    enabled = !isPosting && commentText.isNotBlank(),
+                                ) {
+                                    if (isPosting) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Text(text = "Kirim")
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Login Google untuk kirim & like komentar",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(onClick = onOpenLogin) {
+                                Text(text = "Login")
+                            }
                         }
                     }
                 }
@@ -212,7 +300,10 @@ fun ReaderCommentsSheet(
 @Composable
 private fun CommentItemCard(
     comment: ChapterComment,
+    canInteract: Boolean,
     isReply: Boolean = false,
+    onReply: (() -> Unit)? = null,
+    onToggleLike: (() -> Unit)? = null,
 ) {
     var spoilerRevealed by remember(comment.id) { mutableStateOf(!comment.isSpoiler) }
 
@@ -257,13 +348,43 @@ private fun CommentItemCard(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = comment.authorName,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = comment.authorName,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (comment.isAdminReply) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(4.dp),
+                            ) {
+                                Text(
+                                    text = "Admin",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                )
+                            }
+                        } else if (comment.isExternal) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(4.dp),
+                            ) {
+                                Text(
+                                    text = "VoraToon",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
                     if (!comment.authorUsername.isNullOrBlank()) {
                         Text(
                             text = "@${comment.authorUsername}",
@@ -285,10 +406,23 @@ private fun CommentItemCard(
             }
 
             if (spoilerRevealed) {
-                Text(
-                    text = comment.content,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                if (comment.content.isNotBlank()) {
+                    Text(
+                        text = comment.content,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (!comment.imageUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = comment.imageUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                    )
+                }
             } else {
                 Box(
                     modifier = Modifier
@@ -306,6 +440,57 @@ private fun CommentItemCard(
                 }
             }
 
+            if (!comment.isExternal && !isReply) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = canInteract && onToggleLike != null) {
+                                onToggleLike?.invoke()
+                            }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (comment.likedByMe) {
+                                MaterialSymbols.RoundedFilled.Favorite
+                            } else {
+                                MaterialSymbols.Rounded.Favorite
+                            },
+                            contentDescription = "Like",
+                            tint = if (comment.likedByMe) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = comment.likesCount.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    if (canInteract && onReply != null) {
+                        Text(
+                            text = "Balas",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onReply() }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+
             if (comment.replies.isNotEmpty()) {
                 Column(
                     modifier = Modifier
@@ -316,6 +501,7 @@ private fun CommentItemCard(
                     comment.replies.forEach { reply ->
                         CommentItemCard(
                             comment = reply,
+                            canInteract = false,
                             isReply = true,
                         )
                     }
