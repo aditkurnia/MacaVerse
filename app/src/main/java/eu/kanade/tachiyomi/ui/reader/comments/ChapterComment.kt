@@ -94,6 +94,11 @@ private data class VpsUserDto(
 )
 
 @Serializable
+private data class VpsAuthMeResponseDto(
+    val user: VpsUserDto? = null,
+)
+
+@Serializable
 private data class VpsLikeResponseDto(
     val liked: Boolean = false,
     val likesCount: Int = 0,
@@ -273,6 +278,26 @@ object ChapterCommentFetcher {
         return builder.build()
     }
 
+    suspend fun fetchCurrentUser(client: OkHttpClient): VpsUser? = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = GET(
+                url = "$VPS_BASE_URL/api/auth/me",
+                headers = vpsHeaders(),
+                cache = CacheControl.FORCE_NETWORK,
+            )
+            val response = vpsClient(client).newCall(request).awaitSuccess()
+            val dto = json.decodeFromString<VpsAuthMeResponseDto>(response.body.string())
+            dto.user?.let {
+                VpsUser(
+                    id = it.id,
+                    name = it.name,
+                    email = it.email,
+                    avatarUrl = it.avatarUrl,
+                )
+            }
+        }.getOrNull()
+    }
+
     private suspend fun fetchVpsComments(
         client: OkHttpClient,
         targetKey: String,
@@ -306,7 +331,7 @@ object ChapterCommentFetcher {
                 email = it.email,
                 avatarUrl = it.avatarUrl,
             )
-        }
+        } ?: fetchCurrentUser(client)
         return topLevel to user
     }
 
@@ -383,14 +408,21 @@ object ChapterCommentFetcher {
             ?: "Anonim"
         val avatar = (user?.avatarUrl ?: user?.metadata?.avatarUrl)
             ?.replace("\\u0026", "&")
+        val hasHtmlSpoiler = content.contains("<spoiler", ignoreCase = true)
+        val cleanContent = content
+            .replace(Regex("</?spoiler[^>]*>", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("</?span[^>]*>", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("<[^>]+>"), "")
+            .trim()
         return ChapterComment(
             id = -id - 1L, // negative id to avoid colliding with VPS comment ids
             authorName = name,
             authorUsername = user?.metadata?.username,
             avatarUrl = avatar,
-            content = content,
+            content = cleanContent,
             createdAt = createdAt.take(10),
-            isSpoiler = isSpoiler,
+            isSpoiler = isSpoiler || hasHtmlSpoiler,
             isExternal = true,
             replies = replies.map { it.toDomain() },
         )

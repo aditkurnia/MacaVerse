@@ -10,12 +10,14 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.core.net.toUri
+import androidx.lifecycle.lifecycleScope
 import dev.zacsweers.metro.Inject
 import eu.kanade.presentation.webview.WebViewScreenContent
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
+import eu.kanade.tachiyomi.ui.reader.comments.ChapterCommentFetcher
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toShareIntent
@@ -23,6 +25,7 @@ import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
@@ -101,13 +104,13 @@ class WebViewActivity : BaseActivity() {
                         newUrl.startsWith("https://macaverse.my.id") &&
                         !newUrl.contains("/api/auth/")
                     ) {
-                        val cm = CookieManager.getInstance()
-                        cm.flush()
-                        val cookies = cm.getCookie("https://macaverse.my.id/api/comments")
-                            ?: cm.getCookie("https://macaverse.my.id")
-                        if (cookies?.contains("komik_user_session") == true) {
-                            toast("Login berhasil!")
-                            finish()
+                        lifecycleScope.launch {
+                            CookieManager.getInstance().flush()
+                            val user = ChapterCommentFetcher.fetchCurrentUser(network.client)
+                            if (user != null && !isFinishing) {
+                                toast("Login berhasil sebagai ${user.name}!")
+                                finish()
+                            }
                         }
                     }
                 },
