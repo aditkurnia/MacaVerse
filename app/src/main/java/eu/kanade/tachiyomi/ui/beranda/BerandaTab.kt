@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -157,10 +158,16 @@ data object BerandaTab : Tab {
             return
         }
 
+        val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
         val uriHandler = LocalUriHandler.current
         val snackbarHostState = remember { SnackbarHostState() }
+
+        var banners by remember { mutableStateOf<List<BerandaBannerDto>>(emptyList()) }
+        LaunchedEffect(Unit) {
+            banners = BerandaBannerFetcher.fetch(context)
+        }
 
         val onWebViewClick = f@{
             val httpSource = source as? HttpSource ?: return@f
@@ -284,6 +291,20 @@ data object BerandaTab : Tab {
                 header = if (state.toolbarQuery.isNullOrEmpty()) {
                     {
                         Column(modifier = Modifier.fillMaxWidth()) {
+                            BerandaBannerCarousel(
+                                banners = banners,
+                                onBannerClick = { banner ->
+                                    val link = banner.linkUrl?.trim().orEmpty()
+                                    when {
+                                        link.startsWith("http://") || link.startsWith("https://") -> {
+                                            uriHandler.openUri(link)
+                                        }
+                                        link.startsWith("/") && link != "/" -> {
+                                            uriHandler.openUri("https://macaverse.my.id$link")
+                                        }
+                                    }
+                                },
+                            )
                             UpdatesFavoriteCarousel(
                                 updates = recentUpdates,
                                 onMangaClick = { mangaId -> navigator.push(MangaScreen(mangaId)) },
