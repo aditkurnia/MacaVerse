@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -85,13 +86,30 @@ class WebViewActivity : BaseActivity() {
                 return@setComposeContent
             }
 
+            val autoCloseOnLogin = intent.extras?.getBoolean(AUTO_CLOSE_ON_LOGIN_KEY, false) == true
+
             WebViewScreenContent(
                 onNavigateUp = { finish() },
                 initialTitle = intent.extras?.getString(TITLE_KEY),
                 url = url,
                 headers = headers.orEmpty(),
                 defaultUserAgentProvider = network::defaultUserAgentProvider,
-                onUrlChange = { assistUrl = it },
+                onUrlChange = { newUrl ->
+                    assistUrl = newUrl
+                    if (
+                        autoCloseOnLogin &&
+                        newUrl.startsWith("https://macaverse.my.id") &&
+                        !newUrl.contains("/api/auth/")
+                    ) {
+                        val cm = CookieManager.getInstance()
+                        cm.flush()
+                        val cookies = cm.getCookie("https://macaverse.my.id")
+                        if (cookies?.contains("komik_user_session=") == true) {
+                            toast("Login berhasil!")
+                            finish()
+                        }
+                    }
+                },
                 onShare = this::shareWebpage,
                 onOpenInBrowser = this::openInBrowser,
                 onClearCookies = this::clearCookies,
@@ -139,13 +157,21 @@ class WebViewActivity : BaseActivity() {
         private const val URL_KEY = "url_key"
         private const val SOURCE_KEY = "source_key"
         private const val TITLE_KEY = "title_key"
+        private const val AUTO_CLOSE_ON_LOGIN_KEY = "auto_close_on_login"
 
-        fun newIntent(context: Context, url: String, sourceId: Long? = null, title: String? = null): Intent {
+        fun newIntent(
+            context: Context,
+            url: String,
+            sourceId: Long? = null,
+            title: String? = null,
+            autoCloseOnLogin: Boolean = false,
+        ): Intent {
             return Intent(context, WebViewActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra(URL_KEY, url)
                 putExtra(SOURCE_KEY, sourceId)
                 putExtra(TITLE_KEY, title)
+                putExtra(AUTO_CLOSE_ON_LOGIN_KEY, autoCloseOnLogin)
             }
         }
     }

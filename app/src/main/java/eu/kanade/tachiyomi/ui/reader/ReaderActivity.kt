@@ -350,6 +350,7 @@ class ReaderActivity : BaseActivity() {
                             this@ReaderActivity,
                             ChapterCommentFetcher.VPS_LOGIN_URL,
                             title = "Login MacaVerse",
+                            autoCloseOnLogin = true,
                         )
                         startActivity(intent)
                     },

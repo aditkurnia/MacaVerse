@@ -13,6 +13,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import logcat.LogPriority
 import okhttp3.CacheControl
+import okhttp3.CookieJar
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -229,7 +230,7 @@ object ChapterCommentFetcher {
                 body = body,
                 cache = CacheControl.FORCE_NETWORK,
             )
-            client.newCall(request).awaitSuccess().close()
+            vpsClient(client).newCall(request).awaitSuccess().close()
         }
     }
 
@@ -245,15 +246,26 @@ object ChapterCommentFetcher {
                 body = emptyBody,
                 cache = CacheControl.FORCE_NETWORK,
             )
-            val response = client.newCall(request).awaitSuccess()
+            val response = vpsClient(client).newCall(request).awaitSuccess()
             val dto = json.decodeFromString<VpsLikeResponseDto>(response.body.string())
             dto.liked to dto.likesCount
         }
     }
 
+    private fun vpsClient(baseClient: OkHttpClient): OkHttpClient {
+        return baseClient.newBuilder()
+            .cookieJar(CookieJar.NO_COOKIES)
+            .build()
+    }
+
     private fun vpsHeaders(): Headers {
         val builder = Headers.Builder()
-        val cookie = runCatching { CookieManager.getInstance().getCookie(VPS_BASE_URL) }.getOrNull()
+        val cookie = runCatching {
+            val cm = CookieManager.getInstance()
+            cm.flush()
+            cm.getCookie(VPS_BASE_URL)
+                ?: cm.getCookie("https://www.macaverse.my.id")
+        }.getOrNull()
         if (!cookie.isNullOrBlank()) {
             builder.add("Cookie", cookie)
         }
@@ -271,7 +283,7 @@ object ChapterCommentFetcher {
             headers = vpsHeaders(),
             cache = CacheControl.FORCE_NETWORK,
         )
-        val response = client.newCall(request).awaitSuccess()
+        val response = vpsClient(client).newCall(request).awaitSuccess()
         val dto = json.decodeFromString<VpsCommentsResponseDto>(response.body.string())
 
         val repliesMap = dto.comments
