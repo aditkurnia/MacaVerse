@@ -174,10 +174,14 @@ data object BerandaTab : Tab {
                 .distinctBy { it.id }
         }
 
-        // Default to first installed extension if available, otherwise "No Ekstensi (MacaVerse)"
-        var selectedSourceId by rememberSaveable { mutableLongStateOf(NO_EXTENSION_ID) }
+        // Restore saved source selection (including NO_EXTENSION_ID) so closing the app preserves user choice
+        val savedSourceId = remember { loadSavedSourceId(context) }
+        var selectedSourceId by rememberSaveable { mutableLongStateOf(savedSourceId ?: NO_EXTENSION_ID) }
         var pendingSourceId by rememberSaveable { mutableLongStateOf(selectedSourceId) }
-        var initializedSource by rememberSaveable { mutableStateOf(false) }
+        var initializedSource by rememberSaveable { mutableStateOf(savedSourceId != null) }
+
+        var pendingGenre by rememberSaveable { mutableStateOf("") }
+        var appliedGenre by rememberSaveable { mutableStateOf("") }
 
         LaunchedEffect(availableSources) {
             if (!initializedSource && availableSources.isNotEmpty()) {
@@ -384,12 +388,18 @@ data object BerandaTab : Tab {
                     )
                 }
 
-                // Filter Row: [Filter icon] [Ekstensi Dropdown + No Ekstensi] [Terapkan]
+                // Filter Row: [Filter icon] [Genre Dropdown] [Ekstensi Dropdown + No Ekstensi] [Terapkan]
                 ExtensionFilterRow(
                     availableSources = availableSources,
+                    pendingGenre = pendingGenre,
+                    onPendingGenreChange = { pendingGenre = it },
                     pendingSourceId = pendingSourceId,
                     onPendingSourceChange = { pendingSourceId = it },
-                    onApply = { selectedSourceId = pendingSourceId },
+                    onApply = {
+                        selectedSourceId = pendingSourceId
+                        saveSelectedSourceId(context, pendingSourceId)
+                        appliedGenre = pendingGenre
+                    },
                     onOpenTerminal = { navigator.push(ExtensionTerminalScreen(openExtensionsTab = true)) },
                 )
 
@@ -402,6 +412,7 @@ data object BerandaTab : Tab {
                 topHeader = topHeader,
                 sectionsHeader = homeSectionsHeader,
                 activeTab = activeTab,
+                genre = appliedGenre,
                 query = appliedQuery,
                 onComicClick = openMacaVerseComic,
             )
@@ -536,6 +547,7 @@ private fun NoExtensionHomeBody(
     topHeader: @Composable () -> Unit,
     sectionsHeader: @Composable () -> Unit,
     activeTab: String,
+    genre: String,
     query: String,
     onComicClick: (MacaVerseComicDto) -> Unit,
 ) {
@@ -566,6 +578,7 @@ private fun NoExtensionHomeBody(
                 context = context,
                 sort = sortParam,
                 onlyProject = onlyProject,
+                genre = genre,
                 query = query,
                 page = targetPage,
             )
@@ -586,7 +599,7 @@ private fun NoExtensionHomeBody(
         }
     }
 
-    LaunchedEffect(activeTab, query) {
+    LaunchedEffect(activeTab, genre, query) {
         loadPage(reset = true)
     }
 
@@ -1102,6 +1115,23 @@ private fun clearSearchHistory(context: android.content.Context) {
 }
 
 private const val SEEN_ANNOUNCEMENTS_KEY = "seen_announcements_v1"
+private const val SELECTED_SOURCE_ID_KEY = "selected_source_id_v1"
+
+private fun loadSavedSourceId(context: android.content.Context): Long? {
+    val prefs = context.getSharedPreferences(SEARCH_HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+    return if (prefs.contains(SELECTED_SOURCE_ID_KEY)) {
+        prefs.getLong(SELECTED_SOURCE_ID_KEY, NO_EXTENSION_ID)
+    } else {
+        null
+    }
+}
+
+private fun saveSelectedSourceId(context: android.content.Context, sourceId: Long) {
+    context.getSharedPreferences(SEARCH_HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putLong(SELECTED_SOURCE_ID_KEY, sourceId)
+        .apply()
+}
 
 private fun hasSeenAnnouncement(context: android.content.Context, id: Long): Boolean {
     val set = context.getSharedPreferences(SEARCH_HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
@@ -1577,20 +1607,49 @@ private fun SortPill(
     }
 }
 
+private val BERANDA_GENRE_OPTIONS = listOf(
+    "" to "Semua Genre",
+    "action" to "Action",
+    "adventure" to "Adventure",
+    "comedy" to "Comedy",
+    "drama" to "Drama",
+    "fantasy" to "Fantasy",
+    "harem" to "Harem",
+    "historical" to "Historical",
+    "horror" to "Horror",
+    "isekai" to "Isekai",
+    "martial-arts" to "Martial Arts",
+    "mystery" to "Mystery",
+    "psychological" to "Psychological",
+    "romance" to "Romance",
+    "school-life" to "School Life",
+    "sci-fi" to "Sci-Fi",
+    "seinen" to "Seinen",
+    "shounen" to "Shounen",
+    "slice-of-life" to "Slice of Life",
+    "supernatural" to "Supernatural",
+)
+
 @Composable
 private fun ExtensionFilterRow(
     availableSources: List<DomainSource>,
+    pendingGenre: String,
+    onPendingGenreChange: (String) -> Unit,
     pendingSourceId: Long,
     onPendingSourceChange: (Long) -> Unit,
     onApply: () -> Unit,
     onOpenTerminal: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var genreExpanded by remember { mutableStateOf(false) }
+    var sourceExpanded by remember { mutableStateOf(false) }
+
+    val selectedGenreLabel = BERANDA_GENRE_OPTIONS
+        .firstOrNull { it.first == pendingGenre }?.second ?: "Semua Genre"
 
     val selectedLabel = if (pendingSourceId == NO_EXTENSION_ID) {
-        "No Ekstensi (MacaVerse)"
+        "No Ekstensi"
     } else {
-        availableSources.firstOrNull { it.id == pendingSourceId }?.name ?: "No Ekstensi (MacaVerse)"
+        availableSources.firstOrNull { it.id == pendingSourceId }?.name ?: "No Ekstensi"
     }
 
     Row(
@@ -1598,15 +1657,72 @@ private fun ExtensionFilterRow(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
             imageVector = MaterialSymbols.Rounded.FilterList,
             contentDescription = "Filter",
             tint = MacaVerseColors.EmeraldLight,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
         )
 
+        // Genre Dropdown (left of extension dropdown)
+        Box(modifier = Modifier.weight(1f)) {
+            Surface(
+                color = MacaVerseColors.Card,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (pendingGenre.isNotBlank()) MacaVerseColors.EmeraldBorder else MacaVerseColors.Border,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { genreExpanded = true },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = selectedGenreLabel,
+                        color = MacaVerseColors.TextPrimary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "▼",
+                        color = MacaVerseColors.TextSecondary,
+                        fontSize = 9.sp,
+                    )
+                }
+            }
+
+            DropdownMenu(
+                expanded = genreExpanded,
+                onDismissRequest = { genreExpanded = false },
+            ) {
+                BERANDA_GENRE_OPTIONS.forEach { (value, label) ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = label,
+                                fontWeight = if (value == pendingGenre) FontWeight.Bold else FontWeight.Normal,
+                                color = if (value == pendingGenre) MacaVerseColors.EmeraldLight else MacaVerseColors.TextPrimary,
+                            )
+                        },
+                        onClick = {
+                            genreExpanded = false
+                            onPendingGenreChange(value)
+                        },
+                    )
+                }
+            }
+        }
+
+        // Extension / No Ekstensi Dropdown
         Box(modifier = Modifier.weight(1f)) {
             Surface(
                 color = MacaVerseColors.Card,
@@ -1615,16 +1731,16 @@ private fun ExtensionFilterRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable { expanded = true },
+                    .clickable { sourceExpanded = true },
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = selectedLabel,
                         color = MacaVerseColors.TextPrimary,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1632,14 +1748,14 @@ private fun ExtensionFilterRow(
                     Text(
                         text = "▼",
                         color = MacaVerseColors.TextSecondary,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                     )
                 }
             }
 
             DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
+                expanded = sourceExpanded,
+                onDismissRequest = { sourceExpanded = false },
             ) {
                 DropdownMenuItem(
                     text = {
@@ -1650,7 +1766,7 @@ private fun ExtensionFilterRow(
                         )
                     },
                     onClick = {
-                        expanded = false
+                        sourceExpanded = false
                         onPendingSourceChange(NO_EXTENSION_ID)
                     },
                 )
@@ -1659,7 +1775,7 @@ private fun ExtensionFilterRow(
                     DropdownMenuItem(
                         text = { Text(text = src.name) },
                         onClick = {
-                            expanded = false
+                            sourceExpanded = false
                             onPendingSourceChange(src.id)
                         },
                     )
@@ -1673,7 +1789,7 @@ private fun ExtensionFilterRow(
                         )
                     },
                     onClick = {
-                        expanded = false
+                        sourceExpanded = false
                         onOpenTerminal()
                     },
                 )
@@ -1691,9 +1807,9 @@ private fun ExtensionFilterRow(
             Text(
                 text = "Terapkan",
                 color = MacaVerseColors.EmeraldText,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             )
         }
     }
