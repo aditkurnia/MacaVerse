@@ -477,18 +477,6 @@ private fun CommentItemCard(
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                                 )
                             }
-                        } else if (comment.isExternal) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(4.dp),
-                            ) {
-                                Text(
-                                    text = comment.externalSourceLabel ?: "VoraToon",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                )
-                            }
                         }
                     }
                     if (!comment.authorUsername.isNullOrBlank()) {
