@@ -59,6 +59,7 @@ import eu.kanade.tachiyomi.data.macaverse.MacaVerseApi
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
 import eu.kanade.tachiyomi.ui.reader.comments.ChapterComment
 import eu.kanade.tachiyomi.ui.reader.comments.CommentsLoadState
+import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -209,6 +210,15 @@ fun ReaderCommentsSheet(
                                         canInteract = commentsState.currentUser != null && !comment.isExternal,
                                         onReply = { replyingTo = comment },
                                         onToggleLike = { onToggleLike(comment.id) },
+                                        onUserClick = { userId, authorName ->
+                                            context.startActivity(
+                                                WebViewActivity.newIntent(
+                                                    context,
+                                                    "${MacaVerseApi.BASE_URL}/u/$userId",
+                                                    title = authorName,
+                                                ),
+                                            )
+                                        },
                                     )
                                 }
                             }
@@ -389,8 +399,10 @@ private fun CommentItemCard(
     isReply: Boolean = false,
     onReply: (() -> Unit)? = null,
     onToggleLike: (() -> Unit)? = null,
+    onUserClick: ((userId: Long, authorName: String) -> Unit)? = null,
 ) {
     var spoilerRevealed by remember(comment.id) { mutableStateOf(!comment.isSpoiler) }
+    val profileClickable = !comment.isExternal && comment.userId != null && comment.userId > 0L && onUserClick != null
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -404,6 +416,11 @@ private fun CommentItemCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = if (profileClickable) {
+                    Modifier.clickable { onUserClick?.invoke(comment.userId!!, comment.authorName) }
+                } else {
+                    Modifier
+                },
             ) {
                 if (!comment.avatarUrl.isNullOrBlank()) {
                     AsyncImage(
@@ -588,6 +605,7 @@ private fun CommentItemCard(
                             comment = reply,
                             canInteract = false,
                             isReply = true,
+                            onUserClick = onUserClick,
                         )
                     }
                 }

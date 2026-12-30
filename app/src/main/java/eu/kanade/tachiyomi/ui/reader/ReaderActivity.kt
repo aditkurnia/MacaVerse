@@ -497,13 +497,31 @@ class ReaderActivity : BaseActivity() {
 
         var autoScrollOpen by remember { mutableStateOf(false) }
         var autoScrollPlaying by remember { mutableStateOf(false) }
+        var autoScrollCollapsed by remember { mutableStateOf(false) }
+        var autoScrollIdleTick by remember { mutableIntStateOf(0) }
         var autoScrollSpeed by remember { mutableIntStateOf(3) }
 
         LaunchedEffect(isWebtoonMode) {
             if (!isWebtoonMode && autoScrollOpen) {
                 autoScrollPlaying = false
                 autoScrollOpen = false
+                autoScrollCollapsed = false
             }
+        }
+
+        // Dynamic Island auto-collapse after 2.5s idle when HUD is hidden
+        LaunchedEffect(autoScrollOpen, state.menuVisible, autoScrollIdleTick) {
+            if (!autoScrollOpen) {
+                autoScrollCollapsed = false
+                return@LaunchedEffect
+            }
+            if (state.menuVisible) {
+                autoScrollCollapsed = false
+                return@LaunchedEffect
+            }
+            autoScrollCollapsed = false
+            kotlinx.coroutines.delay(2500L)
+            autoScrollCollapsed = true
         }
 
         LaunchedEffect(autoScrollOpen, autoScrollPlaying, autoScrollSpeed, state.viewer, state.dialog) {
@@ -585,20 +603,32 @@ class ReaderActivity : BaseActivity() {
             isWebtoonMode = isWebtoonMode,
             autoScrollOpen = autoScrollOpen,
             autoScrollPlaying = autoScrollPlaying,
+            autoScrollCollapsed = autoScrollCollapsed,
             autoScrollSpeed = autoScrollSpeed,
             onToggleAutoScroll = {
                 if (!autoScrollOpen) {
                     autoScrollOpen = true
                     autoScrollPlaying = true
+                    autoScrollCollapsed = false
+                    autoScrollIdleTick++
                     setMenuVisibility(false)
                 } else {
                     autoScrollPlaying = !autoScrollPlaying
+                    autoScrollIdleTick++
                 }
             },
-            onAutoScrollSpeedChange = { autoScrollSpeed = it.coerceIn(1, 10) },
+            onBumpAutoScrollIdle = {
+                autoScrollCollapsed = false
+                autoScrollIdleTick++
+            },
+            onAutoScrollSpeedChange = {
+                autoScrollSpeed = it.coerceIn(1, 10)
+                autoScrollIdleTick++
+            },
             onCloseAutoScroll = {
                 autoScrollPlaying = false
                 autoScrollOpen = false
+                autoScrollCollapsed = false
             },
         )
     }

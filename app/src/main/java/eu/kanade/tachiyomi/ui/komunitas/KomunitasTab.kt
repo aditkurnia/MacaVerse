@@ -932,6 +932,7 @@ private fun CommunityPostCard(
     onOpenComments: () -> Unit,
     onComicClick: (CommunityComicAttachmentDto) -> Unit,
 ) {
+    val context = LocalContext.current
     Surface(
         color = MacaVerseColors.Card,
         shape = RoundedCornerShape(16.dp),
@@ -945,6 +946,21 @@ private fun CommunityPostCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = if (post.userId > 0L) {
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            context.startActivity(
+                                WebViewActivity.newIntent(
+                                    context,
+                                    "${MacaVerseApi.BASE_URL}/u/${post.userId}",
+                                    title = post.authorName,
+                                ),
+                            )
+                        }
+                } else {
+                    Modifier
+                },
             ) {
                 if (post.authorAvatar.isNotBlank()) {
                     AsyncImage(

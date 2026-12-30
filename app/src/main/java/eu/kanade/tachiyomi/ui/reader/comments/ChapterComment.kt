@@ -45,6 +45,7 @@ data class ChapterComment(
     val isAdminReply: Boolean = false,
     val likesCount: Int = 0,
     val likedByMe: Boolean = false,
+    val userId: Long? = null,
     val replies: List<ChapterComment> = emptyList(),
 )
 
@@ -78,10 +79,12 @@ private data class VpsCommentDto(
     val parentId: Long? = null,
     val isAdminReply: Int = 0,
     val authorName: String = "Anonim",
+    val authorUsername: String? = null,
     val authorAvatar: String? = null,
     val content: String = "",
     val imageUrl: String? = null,
     val likesCount: Int = 0,
+    val likeCount: Int = 0,
     val likedByMe: Boolean = false,
     val createdAt: Long = 0,
 )
@@ -150,10 +153,12 @@ object ChapterCommentFetcher {
     }
 
     fun buildTargetKey(mangaTitle: String, chapterNumber: Double?): String {
+        // Exact match with website normalizeTitle(): spaces preserved, punctuation stripped
         val normalizedKey = mangaTitle
             .lowercase(Locale.ROOT)
-            .replace(Regex("[^a-z0-9]+"), "-")
-            .trim('-')
+            .replace(Regex("[^a-z0-9\\s]"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
             .ifBlank { "unknown" }
 
         return if (chapterNumber != null && chapterNumber >= 0.0) {
@@ -405,7 +410,7 @@ object ChapterCommentFetcher {
         return ChapterComment(
             id = id,
             authorName = authorName.ifBlank { "Anonim" },
-            authorUsername = null,
+            authorUsername = authorUsername?.takeIf { it.isNotBlank() },
             avatarUrl = authorAvatar?.takeIf { it.isNotBlank() },
             content = content,
             imageUrl = imageUrl?.takeIf { it.isNotBlank() },
@@ -413,8 +418,9 @@ object ChapterCommentFetcher {
             isSpoiler = false,
             isExternal = false,
             isAdminReply = isAdminReply == 1,
-            likesCount = likesCount,
+            likesCount = if (likeCount > 0) likeCount else likesCount,
             likedByMe = likedByMe,
+            userId = userId?.takeIf { it > 0 },
             replies = replies,
         )
     }

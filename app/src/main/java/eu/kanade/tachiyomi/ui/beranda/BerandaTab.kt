@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -250,7 +251,21 @@ data object BerandaTab : Tab {
             val client = context.applicationContext.appGraph.networkHelper.client
             currentUser = ChapterCommentFetcher.fetchCurrentUser(client)
             banners = BerandaBannerFetcher.fetch(context)
-            announcements = MacaVerseApi.fetchAnnouncements(context)
+            val fetchedAnnouncements = MacaVerseApi.fetchAnnouncements(context)
+            announcements = fetchedAnnouncements
+
+            // Auto-popup modal announcement for users who haven't seen it yet (1:1 website)
+            val modalCandidate = fetchedAnnouncements.firstOrNull {
+                it.showAsModal == 1 && !hasSeenAnnouncement(context, it.id)
+            }
+            if (modalCandidate != null) {
+                markAnnouncementSeen(context, modalCandidate.id)
+                activeAnnouncement = modalCandidate
+                announcementReactions = MacaVerseApi.fetchAnnouncementReactions(
+                    context = context,
+                    announcementId = modalCandidate.id,
+                )
+            }
         }
 
         val isNoExtension = selectedSourceId == NO_EXTENSION_ID ||
@@ -942,16 +957,16 @@ private fun MacaVerseHeaderBar(
                                     color = MacaVerseColors.CardElevated,
                                     shape = CircleShape,
                                     modifier = Modifier
-                                        .size(38.dp)
+                                        .size(42.dp)
                                         .clip(CircleShape)
                                         .clickable(onClick = onToggleSearch),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "←",
-                                            color = MacaVerseColors.TextPrimary,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold,
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_mv_arrow_left),
+                                            contentDescription = "Kembali",
+                                            tint = MacaVerseColors.TextPrimary,
+                                            modifier = Modifier.size(22.dp),
                                         )
                                     }
                                 }
@@ -962,13 +977,23 @@ private fun MacaVerseHeaderBar(
                                         Text("Cari judul komik...", color = MacaVerseColors.TextMuted, fontSize = 13.sp)
                                     },
                                     singleLine = true,
+                                    shape = RoundedCornerShape(24.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = MacaVerseColors.Emerald,
+                                        unfocusedBorderColor = MacaVerseColors.Border,
+                                        focusedContainerColor = MacaVerseColors.Header,
+                                        unfocusedContainerColor = MacaVerseColors.Header,
+                                        focusedTextColor = MacaVerseColors.TextPrimary,
+                                        unfocusedTextColor = MacaVerseColors.TextPrimary,
+                                        cursorColor = MacaVerseColors.Emerald,
+                                    ),
                                     modifier = Modifier.weight(1f),
                                 )
                                 Surface(
                                     color = MacaVerseColors.Emerald,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(999.dp),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(999.dp))
                                         .clickable(onClick = onSearchSubmit),
                                 ) {
                                     Text(
@@ -1074,6 +1099,22 @@ private fun clearSearchHistory(context: android.content.Context) {
         .edit()
         .remove(SEARCH_HISTORY_KEY)
         .apply()
+}
+
+private const val SEEN_ANNOUNCEMENTS_KEY = "seen_announcements_v1"
+
+private fun hasSeenAnnouncement(context: android.content.Context, id: Long): Boolean {
+    val set = context.getSharedPreferences(SEARCH_HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+        .getStringSet(SEEN_ANNOUNCEMENTS_KEY, emptySet())
+        .orEmpty()
+    return id.toString() in set
+}
+
+private fun markAnnouncementSeen(context: android.content.Context, id: Long) {
+    val prefs = context.getSharedPreferences(SEARCH_HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+    val updated = prefs.getStringSet(SEEN_ANNOUNCEMENTS_KEY, emptySet()).orEmpty().toMutableSet()
+    updated.add(id.toString())
+    prefs.edit().putStringSet(SEEN_ANNOUNCEMENTS_KEY, updated).apply()
 }
 
 @Composable

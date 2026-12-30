@@ -156,8 +156,12 @@ data class MacaVerseProfileDto(
     val username: String = "",
     val bio: String = "",
     val avatarUrl: String = "",
-    val hideFavorites: Boolean = false,
-)
+    val role: String = "",
+    val hideFavorites: Int = 0,
+) {
+    val isFavoritesHidden: Boolean
+        get() = hideFavorites != 0
+}
 
 @Serializable
 private data class MacaVerseAuthMeResponseDto(
@@ -199,6 +203,25 @@ object MacaVerseApi {
             builder.add("Cookie", cookie)
         }
         return builder.build()
+    }
+
+    fun extractChapterPreviewParams(
+        sourceName: String,
+        chapterUrl: String,
+    ): Pair<String, String> {
+        val lowerSource = sourceName.lowercase()
+        val lowerUrl = chapterUrl.lowercase()
+        val sourceSlug = when {
+            lowerSource.contains("voratoon") || lowerUrl.contains("voratoon") -> "vr"
+            lowerSource.contains("shinigami") || lowerUrl.contains("shinigami") -> "sg"
+            else -> ""
+        }
+        val cleanPath = chapterUrl
+            .substringBefore("?")
+            .substringBefore("#")
+            .trimEnd('/')
+        val chapterId = cleanPath.substringAfterLast('/', "").trim()
+        return sourceSlug to chapterId
     }
 
     fun chapterPreviewUrl(
@@ -370,7 +393,9 @@ object MacaVerseApi {
             runCatching { rawClient(client).newCall(request).execute().close() }
             runCatching {
                 val cm = CookieManager.getInstance()
+                cm.setCookie(BASE_URL, "macaverse_user_session=; Max-Age=0; Path=/")
                 cm.setCookie(BASE_URL, "komik_user_session=; Max-Age=0; Path=/")
+                cm.setCookie("https://www.macaverse.my.id", "macaverse_user_session=; Max-Age=0; Path=/")
                 cm.setCookie("https://www.macaverse.my.id", "komik_user_session=; Max-Age=0; Path=/")
                 cm.flush()
             }

@@ -433,6 +433,7 @@ private fun MangaScreenSmallImpl(
 
                     sharedChapterItems(
                         manga = state.manga,
+                        sourceName = state.source.name,
                         chapters = listItem,
                         isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                         chapterSwipeStartAction = chapterSwipeStartAction,
@@ -649,6 +650,7 @@ fun MangaScreenLargeImpl(
 
                             sharedChapterItems(
                                 manga = state.manga,
+                                sourceName = state.source.name,
                                 chapters = listItem,
                                 isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                                 chapterSwipeStartAction = chapterSwipeStartAction,
@@ -711,6 +713,7 @@ private fun SharedMangaBottomActionMenu(
 
 private fun LazyListScope.sharedChapterItems(
     manga: Manga,
+    sourceName: String = "",
     chapters: List<ChapterList>,
     isAnyChapterSelected: Boolean,
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
@@ -738,6 +741,10 @@ private fun LazyListScope.sharedChapterItems(
                 MissingChapterCountListItem(count = item.count)
             }
             is ChapterList.Item -> {
+                val (previewSource, previewChapterId) = MacaVerseApi.extractChapterPreviewParams(
+                    sourceName = sourceName,
+                    chapterUrl = item.chapter.url,
+                )
                 MangaChapterListItem(
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(
@@ -748,8 +755,8 @@ private fun LazyListScope.sharedChapterItems(
                         item.chapter.name
                     },
                     previewUrl = MacaVerseApi.chapterPreviewUrl(
-                        source = "",
-                        chapterId = "",
+                        source = previewSource,
+                        chapterId = previewChapterId,
                         targetKey = ChapterCommentFetcher.buildTargetKey(manga.title, item.chapter.chapterNumber),
                     ),
                     date = relativeDateText(item.chapter.dateUpload),

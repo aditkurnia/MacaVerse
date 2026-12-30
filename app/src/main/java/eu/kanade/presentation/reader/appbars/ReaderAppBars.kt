@@ -1,9 +1,12 @@
 package eu.kanade.presentation.reader.appbars
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -34,8 +37,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -93,8 +98,10 @@ fun ReaderAppBars(
     isWebtoonMode: Boolean = false,
     autoScrollOpen: Boolean = false,
     autoScrollPlaying: Boolean = false,
+    autoScrollCollapsed: Boolean = false,
     autoScrollSpeed: Int = 3,
     onToggleAutoScroll: () -> Unit = {},
+    onBumpAutoScrollIdle: () -> Unit = {},
     onAutoScrollSpeedChange: (Int) -> Unit = {},
     onCloseAutoScroll: () -> Unit = {},
 ) {
@@ -209,21 +216,33 @@ fun ReaderAppBars(
             }
         }
 
-        // Floating Auto-Scroll Pill (1:1 website ReaderView.tsx)
+        // Floating Dynamic-Island Auto-Scroll Pill centered at bottom (1:1 website ReaderView.tsx)
         if (isWebtoonMode && autoScrollOpen) {
+            val isMini = autoScrollCollapsed && !visible
+            val pillAlpha by animateFloatAsState(
+                targetValue = if (isMini) 0.38f else 0.96f,
+                animationSpec = tween(250),
+                label = "autoScrollPillAlpha",
+            )
             Surface(
                 color = Color(0xEB121712),
                 shape = RoundedCornerShape(999.dp),
                 border = BorderStroke(1.dp, Color(0x4D10B981)),
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(start = 14.dp, bottom = if (visible) 74.dp else 18.dp),
+                    .padding(bottom = if (visible) 74.dp else 32.dp)
+                    .alpha(pillAlpha)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(enabled = isMini) { onBumpAutoScrollIdle() },
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(
+                        horizontal = if (isMini) 6.dp else 10.dp,
+                        vertical = 6.dp,
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isMini) 0.dp else 6.dp),
                 ) {
                     Surface(
                         color = if (autoScrollPlaying) MacaVerseColors.Emerald else MacaVerseColors.CardElevated,
@@ -231,7 +250,14 @@ fun ReaderAppBars(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onToggleAutoScroll),
+                            .clickable {
+                                if (isMini) {
+                                    onBumpAutoScrollIdle()
+                                } else {
+                                    onToggleAutoScroll()
+                                    onBumpAutoScrollIdle()
+                                }
+                            },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -244,56 +270,70 @@ fun ReaderAppBars(
                             )
                         }
                     }
-                    Surface(
-                        color = Color(0x1AFFFFFF),
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                if (autoScrollSpeed > 1) onAutoScrollSpeedChange(autoScrollSpeed - 1)
-                            },
+
+                    AnimatedVisibility(
+                        visible = !isMini,
+                        enter = expandHorizontally(tween(250)) + fadeIn(tween(200)),
+                        exit = shrinkHorizontally(tween(250)) + fadeOut(tween(150)),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(text = "-", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        }
-                    }
-                    Text(
-                        text = "${autoScrollSpeed}x",
-                        color = MacaVerseColors.EmeraldLight,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 2.dp),
-                    )
-                    Surface(
-                        color = Color(0x1AFFFFFF),
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                if (autoScrollSpeed < 10) onAutoScrollSpeedChange(autoScrollSpeed + 1)
-                            },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(text = "+", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        }
-                    }
-                    Surface(
-                        color = Color.Transparent,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onCloseAutoScroll),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_mv_close),
-                                contentDescription = "Tutup Auto Scroll",
-                                tint = MacaVerseColors.TextSecondary,
-                                modifier = Modifier.size(14.dp),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Surface(
+                                color = Color(0x1AFFFFFF),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (autoScrollSpeed > 1) onAutoScrollSpeedChange(autoScrollSpeed - 1)
+                                        onBumpAutoScrollIdle()
+                                    },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(text = "-", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                }
+                            }
+                            Text(
+                                text = "${autoScrollSpeed}x",
+                                color = MacaVerseColors.EmeraldLight,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 2.dp),
                             )
+                            Surface(
+                                color = Color(0x1AFFFFFF),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (autoScrollSpeed < 10) onAutoScrollSpeedChange(autoScrollSpeed + 1)
+                                        onBumpAutoScrollIdle()
+                                    },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(text = "+", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                }
+                            }
+                            Surface(
+                                color = Color.Transparent,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onCloseAutoScroll),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_mv_close),
+                                        contentDescription = "Tutup Auto Scroll",
+                                        tint = MacaVerseColors.TextSecondary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

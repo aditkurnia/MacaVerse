@@ -86,7 +86,7 @@ class ProfileSettingsScreen(
                     username = fetched.username
                     bio = fetched.bio
                     avatarUrl = fetched.avatarUrl
-                    hideFavorites = fetched.hideFavorites
+                    hideFavorites = fetched.isFavoritesHidden
                 }
                 isLoading = false
             }
@@ -457,7 +457,7 @@ class ProfileSettingsScreen(
                                                 username = updated.username
                                                 bio = updated.bio
                                                 avatarUrl = updated.avatarUrl
-                                                hideFavorites = updated.hideFavorites
+                                                hideFavorites = updated.isFavoritesHidden
                                                 context.toast("Profil berhasil disimpan")
                                             }.onFailure { err ->
                                                 context.toast(err.message ?: "Gagal menyimpan profil")
