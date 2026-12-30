@@ -74,6 +74,7 @@ import eu.kanade.tachiyomi.data.macaverse.MacaVerseComicDto
 import eu.kanade.tachiyomi.data.macaverse.formatRelativeTimeEpoch
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.more.PublicProfileScreen
 import eu.kanade.tachiyomi.ui.reader.comments.ChapterCommentFetcher
 import eu.kanade.tachiyomi.ui.reader.comments.CommentsLoadState
 import eu.kanade.tachiyomi.ui.reader.comments.VpsUser
@@ -932,7 +933,7 @@ private fun CommunityPostCard(
     onOpenComments: () -> Unit,
     onComicClick: (CommunityComicAttachmentDto) -> Unit,
 ) {
-    val context = LocalContext.current
+    val navigator = LocalNavigator.currentOrThrow
     Surface(
         color = MacaVerseColors.Card,
         shape = RoundedCornerShape(16.dp),
@@ -950,13 +951,7 @@ private fun CommunityPostCard(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable {
-                            context.startActivity(
-                                WebViewActivity.newIntent(
-                                    context,
-                                    "${MacaVerseApi.BASE_URL}/u/${post.userId}",
-                                    title = post.authorName,
-                                ),
-                            )
+                            navigator.push(PublicProfileScreen(post.userId, post.authorName))
                         }
                 } else {
                     Modifier

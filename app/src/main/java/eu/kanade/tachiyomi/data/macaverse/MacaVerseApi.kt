@@ -175,6 +175,29 @@ private data class MacaVerseProfileUpdateResponseDto(
     val error: String? = null,
 )
 
+@Serializable
+data class PublicProfileFavoriteDto(
+    val id: Long = 0,
+    val title: String = "",
+    val coverUrl: String = "",
+    val primarySource: String = "",
+    val primaryId: String = "",
+    val lastReadChapter: String? = null,
+)
+
+data class PublicProfileDto(
+    val userId: Long,
+    val name: String,
+    val username: String,
+    val bio: String,
+    val avatarUrl: String,
+    val comicsReadCount: Int,
+    val totalComments: Int,
+    val hideFavorites: Boolean,
+    val favorites: List<PublicProfileFavoriteDto>,
+    val posts: List<CommunityPostDto>,
+)
+
 object MacaVerseApi {
     const val BASE_URL = "https://macaverse.my.id"
     const val LOGIN_URL = "$BASE_URL/api/auth/google"
@@ -407,11 +430,13 @@ object MacaVerseApi {
         context: Context,
         sort: String = "latest",
         page: Int = 1,
+        userId: Long? = null,
     ): List<CommunityPostDto> = withContext(Dispatchers.IO) {
         try {
             val client = context.applicationContext.appGraph.networkHelper.client
+            val userParam = if (userId != null && userId > 0L) "&userId=$userId" else ""
             val request = GET(
-                url = "$BASE_URL/api/community/posts?sort=$sort&page=$page&t=${System.currentTimeMillis()}",
+                url = "$BASE_URL/api/community/posts?sort=$sort&page=$page$userParam&t=${System.currentTimeMillis()}",
                 headers = authHeaders(),
                 cache = CacheControl.FORCE_NETWORK,
             )
@@ -422,6 +447,115 @@ object MacaVerseApi {
             logcat(LogPriority.WARN, e) { "Failed to fetch community posts" }
             emptyList()
         }
+    }
+
+    suspend fun fetchPublicProfile(
+        context: Context,
+        userId: Long,
+        fallbackName: String = "Pengguna",
+    ): Result<PublicProfileDto> = withContext(Dispatchers.IO) {
+        runCatching {
+            val client = context.applicationContext.appGraph.networkHelper.client
+            val posts = fetchCommunityPosts(context = context, sort = "latest", page = 1, userId = userId)
+
+            val request = GET(
+                url = "$BASE_URL/u/$userId?t=${System.currentTimeMillis()}",
+                headers = authHeaders(),
+                cache = CacheControl.FORCE_NETWORK,
+            )
+            val html = runCatching {
+                rawClient(client).newCall(request).awaitSuccess().body.string()
+            }.getOrDefault("")
+
+            fun unescapeHtml(raw: String): String = raw
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&#x27;", "'")
+                .trim()
+
+            val nameFromHtml = Regex("""<h1[^>]*class="[^"]*font-extrabold[^"]*"[^>]*>(.*?)</h1>""", RegexOption.DOT_MATCHES_ALL)
+                .find(html)?.groupValues?.getOrNull(1)?.let { unescapeHtml(it.replace(Regex("<[^>]+>"), "")) }
+                ?.takeIf { it.isNotBlank() }
+            val usernameFromHtml = Regex("""<span[^>]*text-emerald-400[^>]*>@([^<]+)</span>""")
+                .find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            val bioFromHtml = Regex("""<p[^>]*whitespace-pre-line[^>]*>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
+                .find(html)?.groupValues?.getOrNull(1)?.let { unescapeHtml(it.replace(Regex("<[^>]+>"), "")) }
+                .orEmpty()
+            val avatarFromHtml = Regex("""<img[^>]*src="([^"]+)"[^>]*w-20 h-20""")
+                .find(html)?.groupValues?.getOrNull(1)
+                ?: Regex("""<img[^>]*w-20 h-20[^>]*src="([^"]+)"""")
+                    .find(html)?.groupValues?.getOrNull(1)
+                ?: ""
+
+            val comicsRead = Regex("""(\d+)</span>\s*<span[^>]*>Komik Dibaca</span>""")
+                .find(html)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+            val totalComments = Regex("""(\d+)</span>\s*<span[^>]*>Komentar</span>""")
+                .find(html)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+
+            val unescapedScripts = html.replace("\\\"", "\"")
+            val hideFavorites = html.contains("Pengguna ini menyembunyikan koleksi komiknya") ||
+                unescapedScripts.contains("\"hideFavorites\":true")
+
+            val favorites = parsePublicFavoritesFromRsc(unescapedScripts)
+
+            val firstPost = posts.firstOrNull()
+            PublicProfileDto(
+                userId = userId,
+                name = nameFromHtml ?: firstPost?.authorName?.takeIf { it.isNotBlank() } ?: fallbackName,
+                username = usernameFromHtml.ifBlank { firstPost?.authorUsername.orEmpty() },
+                bio = bioFromHtml,
+                avatarUrl = avatarFromHtml.ifBlank { firstPost?.authorAvatar.orEmpty() },
+                comicsReadCount = comicsRead,
+                totalComments = totalComments,
+                hideFavorites = hideFavorites,
+                favorites = favorites,
+                posts = posts,
+            )
+        }
+    }
+
+    private fun parsePublicFavoritesFromRsc(unescapedHtml: String): List<PublicProfileFavoriteDto> {
+        val marker = "\"favorites\":["
+        val startIdx = unescapedHtml.indexOf(marker)
+        if (startIdx < 0) return emptyList()
+        val arrayStart = startIdx + marker.length - 1
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var endIdx = -1
+        for (i in arrayStart until unescapedHtml.length) {
+            val ch = unescapedHtml[i]
+            if (escaped) {
+                escaped = false
+                continue
+            }
+            if (ch == '\\' && inString) {
+                escaped = true
+                continue
+            }
+            if (ch == '"') {
+                inString = !inString
+                continue
+            }
+            if (!inString) {
+                if (ch == '[') depth++
+                else if (ch == ']') {
+                    depth--
+                    if (depth == 0) {
+                        endIdx = i
+                        break
+                    }
+                }
+            }
+        }
+        if (endIdx <= arrayStart) return emptyList()
+        val arrayJson = unescapedHtml.substring(arrayStart, endIdx + 1)
+        return runCatching {
+            json.decodeFromString<List<PublicProfileFavoriteDto>>(arrayJson)
+        }.getOrDefault(emptyList())
     }
 
     suspend fun createCommunityPost(

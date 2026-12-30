@@ -57,9 +57,9 @@ import coil3.compose.AsyncImage
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseApi
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
+import eu.kanade.tachiyomi.ui.more.PublicProfileDialog
 import eu.kanade.tachiyomi.ui.reader.comments.ChapterComment
 import eu.kanade.tachiyomi.ui.reader.comments.CommentsLoadState
-import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -88,6 +88,7 @@ fun ReaderCommentsSheet(
     var replyingTo by remember { mutableStateOf<ChapterComment?>(null) }
     var attachedImageUrl by remember { mutableStateOf("") }
     var isUploadingImage by remember { mutableStateOf(false) }
+    var activePublicProfile by remember { mutableStateOf<Pair<Long, String>?>(null) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -211,13 +212,7 @@ fun ReaderCommentsSheet(
                                         onReply = { replyingTo = comment },
                                         onToggleLike = { onToggleLike(comment.id) },
                                         onUserClick = { userId, authorName ->
-                                            context.startActivity(
-                                                WebViewActivity.newIntent(
-                                                    context,
-                                                    "${MacaVerseApi.BASE_URL}/u/$userId",
-                                                    title = authorName,
-                                                ),
-                                            )
+                                            activePublicProfile = userId to authorName
                                         },
                                     )
                                 }
@@ -389,6 +384,15 @@ fun ReaderCommentsSheet(
                 }
             }
         }
+    }
+
+    val targetProfile = activePublicProfile
+    if (targetProfile != null) {
+        PublicProfileDialog(
+            userId = targetProfile.first,
+            initialName = targetProfile.second,
+            onDismiss = { activePublicProfile = null },
+        )
     }
 }
 
