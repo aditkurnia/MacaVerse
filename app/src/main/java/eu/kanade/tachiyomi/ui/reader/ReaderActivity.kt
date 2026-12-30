@@ -354,7 +354,12 @@ class ReaderActivity : BaseActivity() {
                         )
                         startActivity(intent)
                     },
-                    onPostComment = viewModel::postComment,
+                    onPostComment = { content, parentId ->
+                        viewModel.postComment(content, parentId, "")
+                    },
+                    onPostCommentWithImage = { content, parentId, imageUrl ->
+                        viewModel.postComment(content, parentId, imageUrl)
+                    },
                     onToggleLike = viewModel::toggleCommentLike,
                 )
             }

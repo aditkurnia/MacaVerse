@@ -1,12 +1,13 @@
 package eu.kanade.tachiyomi.ui.beranda
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,9 +22,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,11 +29,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.awaitSuccess
 import kotlinx.coroutines.Dispatchers
@@ -133,42 +135,52 @@ fun BerandaBannerCarousel(
         }
     }
 
-    Column(
+    val bannerShape = RoundedCornerShape(20.dp)
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .aspectRatio(3f)
+            .clip(bannerShape)
+            .background(Color(0xFF090B10))
+            .border(1.dp, MacaVerseColors.Border, bannerShape),
     ) {
         HorizontalPager(
             state = pagerState,
-            contentPadding = PaddingValues(horizontal = 8.dp),
-            pageSpacing = 8.dp,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
         ) { page ->
             val banner = banners[page]
-            BannerCard(
+            BannerSlide(
                 banner = banner,
                 onClick = { onBannerClick(banner) },
             )
         }
 
+        // Top-right floating pill indicator dots (1:1 HeroBanner.tsx)
         if (banners.size > 1) {
-            Spacer(modifier = Modifier.height(6.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 repeat(banners.size) { index ->
                     val selected = pagerState.currentPage == index
                     Box(
                         modifier = Modifier
-                            .size(if (selected) 8.dp else 6.dp)
+                            .height(5.dp)
+                            .width(if (selected) 16.dp else 5.dp)
                             .clip(CircleShape)
                             .background(
                                 if (selected) {
-                                    MaterialTheme.colorScheme.primary
+                                    MacaVerseColors.EmeraldLight
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                    Color.White.copy(alpha = 0.4f)
                                 },
                             ),
                     )
@@ -179,98 +191,114 @@ fun BerandaBannerCarousel(
 }
 
 @Composable
-private fun BannerCard(
+private fun BannerSlide(
     banner: BerandaBannerDto,
     onClick: () -> Unit,
 ) {
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
+    val templateBg = Color(0xFF0D1117)
+
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(3f)
-            .clip(RoundedCornerShape(12.dp))
+            .fillMaxSize()
+            .background(if (banner.isFullImage) Color(0xFF090B10) else templateBg)
             .clickable(onClick = onClick),
     ) {
         if (banner.isFullImage) {
             AsyncImage(
                 model = banner.resolvedImageUrl,
                 contentDescription = banner.title,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (banner.resolvedCoverUrl.isNotBlank()) {
+            // Right-side cover blended into dark background (HeroBanner.tsx)
+            if (banner.resolvedCoverUrl.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxWidth(0.54f)
+                        .fillMaxHeight(),
+                ) {
                     AsyncImage(
                         model = banner.resolvedCoverUrl,
                         contentDescription = banner.title,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .width(72.dp)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.0f to templateBg,
+                                    0.35f to templateBg.copy(alpha = 0.72f),
+                                    0.75f to templateBg.copy(alpha = 0.15f),
+                                    1.0f to Color.Transparent,
+                                ),
+                            ),
+                    )
                 }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    if (banner.badge.isNotBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(4.dp),
-                        ) {
-                            Text(
-                                text = banner.badge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
-                    if (banner.title.isNotBlank()) {
+            }
+
+            // Left-side text & emerald CTA button
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxWidth(0.66f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (banner.badge.isNotBlank()) {
+                    Surface(
+                        color = MacaVerseColors.EmeraldTint,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
+                    ) {
                         Text(
-                            text = banner.title,
-                            style = MaterialTheme.typography.titleSmall,
+                            text = banner.badge,
+                            color = MacaVerseColors.EmeraldText,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
-                    if (banner.subtitle.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = banner.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (banner.genres.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = banner.genres,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                if (banner.title.isNotBlank()) {
+                    Text(
+                        text = banner.title,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        lineHeight = 18.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (banner.subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = banner.subtitle,
+                        color = MacaVerseColors.TextSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    color = MacaVerseColors.Emerald,
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text(
+                        text = "Baca Sekarang →",
+                        color = Color(0xFF090B10),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
                 }
             }
         }

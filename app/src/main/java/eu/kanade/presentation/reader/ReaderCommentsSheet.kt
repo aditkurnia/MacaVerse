@@ -1,5 +1,8 @@
 package eu.kanade.presentation.reader
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,17 +41,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseApi
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
 import eu.kanade.tachiyomi.ui.reader.comments.ChapterComment
 import eu.kanade.tachiyomi.ui.reader.comments.CommentsLoadState
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.rounded.Public
@@ -66,10 +76,29 @@ fun ReaderCommentsSheet(
     onOpenLogin: () -> Unit,
     onPostComment: (content: String, parentId: Long?) -> Unit,
     onToggleLike: (commentId: Long) -> Unit,
+    onPostCommentWithImage: ((content: String, parentId: Long?, imageUrl: String) -> Unit)? = null,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var commentText by remember { mutableStateOf("") }
     var replyingTo by remember { mutableStateOf<ChapterComment?>(null) }
+    var attachedImageUrl by remember { mutableStateOf("") }
+    var isUploadingImage by remember { mutableStateOf(false) }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            isUploadingImage = true
+            scope.launch {
+                MacaVerseApi.uploadImageFromUri(context, uri)
+                    .onSuccess { url -> attachedImageUrl = url }
+                    .onFailure { err -> context.toast(err.message ?: "Gagal unggah gambar") }
+                isUploadingImage = false
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -210,15 +239,57 @@ fun ReaderCommentsSheet(
                                     }
                                 }
                             }
+                            if (attachedImageUrl.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    AsyncImage(
+                                        model = attachedImageUrl,
+                                        contentDescription = "Lampiran gambar",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MacaVerseColors.Card),
+                                    )
+                                    TextButton(onClick = { attachedImageUrl = "" }) {
+                                        Text(text = "Hapus gambar", color = MacaVerseColors.Rose)
+                                    }
+                                }
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
+                                Surface(
+                                    color = MacaVerseColors.Card,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, MacaVerseColors.Border),
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(enabled = !isUploadingImage && !isPosting) {
+                                            imagePicker.launch("image/*")
+                                        },
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (isUploadingImage) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MacaVerseColors.Emerald,
+                                            )
+                                        } else {
+                                            Text(text = "🖼️", fontSize = 18.sp)
+                                        }
+                                    }
+                                }
                                 OutlinedTextField(
                                     value = commentText,
                                     onValueChange = { commentText = it },
-                                    placeholder = { Text("Tulis komentar sebagai ${commentsState.currentUser.name}...") },
+                                    placeholder = { Text("Komentar sebagai ${commentsState.currentUser.name}...") },
                                     maxLines = 3,
                                     enabled = !isPosting,
                                     modifier = Modifier.weight(1f),
@@ -226,13 +297,20 @@ fun ReaderCommentsSheet(
                                 Button(
                                     onClick = {
                                         val text = commentText.trim()
-                                        if (text.isNotEmpty()) {
-                                            onPostComment(text, replyingTo?.id)
+                                        if (text.isNotEmpty() || attachedImageUrl.isNotBlank()) {
+                                            val img = attachedImageUrl
+                                            if (onPostCommentWithImage != null) {
+                                                onPostCommentWithImage(text, replyingTo?.id, img)
+                                            } else {
+                                                onPostComment(text, replyingTo?.id)
+                                            }
                                             commentText = ""
+                                            attachedImageUrl = ""
                                             replyingTo = null
                                         }
                                     },
-                                    enabled = !isPosting && commentText.isNotBlank(),
+                                    enabled = !isPosting && !isUploadingImage &&
+                                        (commentText.isNotBlank() || attachedImageUrl.isNotBlank()),
                                 ) {
                                     if (isPosting) {
                                         CircularProgressIndicator(

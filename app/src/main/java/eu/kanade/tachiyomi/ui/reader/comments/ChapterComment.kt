@@ -16,6 +16,7 @@ import okhttp3.CacheControl
 import okhttp3.CookieJar
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.system.logcat
@@ -91,6 +92,12 @@ private data class VpsUserDto(
     val name: String = "",
     val email: String? = null,
     val avatarUrl: String? = null,
+)
+
+@Serializable
+private data class VpsUploadResponseDto(
+    val url: String = "",
+    val error: String? = null,
 )
 
 @Serializable
@@ -238,6 +245,7 @@ object ChapterCommentFetcher {
         targetKey: String,
         content: String,
         parentId: Long? = null,
+        imageUrl: String = "",
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val payload = buildJsonObject {
@@ -248,7 +256,7 @@ object ChapterCommentFetcher {
                 } else {
                     put("parentId", null as String?)
                 }
-                put("imageUrl", "")
+                put("imageUrl", imageUrl)
             }.toString()
 
             val body = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -259,6 +267,36 @@ object ChapterCommentFetcher {
                 cache = CacheControl.FORCE_NETWORK,
             )
             vpsClient(client).newCall(request).awaitSuccess().close()
+        }
+    }
+
+    suspend fun uploadCommentImage(
+        client: OkHttpClient,
+        bytes: ByteArray,
+        fileName: String = "image.jpg",
+        mimeType: String = "image/jpeg",
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (bytes.size > 5 * 1024 * 1024) {
+                throw IllegalArgumentException("Ukuran gambar maksimal 5 MB")
+            }
+            val fileBody = bytes.toRequestBody(mimeType.toMediaType())
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("file", fileName, fileBody)
+                .build()
+            val request = POST(
+                url = "$VPS_BASE_URL/api/comments/upload",
+                headers = vpsHeaders(),
+                body = multipart,
+                cache = CacheControl.FORCE_NETWORK,
+            )
+            val response = vpsClient(client).newCall(request).awaitSuccess()
+            val dto = json.decodeFromString<VpsUploadResponseDto>(response.body.string())
+            if (dto.url.isBlank()) {
+                throw IllegalStateException(dto.error ?: "Gagal mengunggah gambar")
+            }
+            dto.url
         }
     }
 

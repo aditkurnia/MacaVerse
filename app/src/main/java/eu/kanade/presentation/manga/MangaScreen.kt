@@ -2,6 +2,7 @@ package eu.kanade.presentation.manga
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallExtendedFloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -32,7 +34,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +46,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastMap
@@ -55,12 +61,21 @@ import eu.kanade.presentation.manga.components.MangaChapterListItem
 import eu.kanade.presentation.manga.components.MangaInfoBox
 import eu.kanade.presentation.manga.components.MangaToolbar
 import eu.kanade.presentation.manga.components.MissingChapterCountListItem
+import eu.kanade.presentation.reader.ReaderCommentsSheet
 import eu.kanade.presentation.util.formatChapterNumber
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseApi
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import eu.kanade.tachiyomi.ui.reader.comments.ChapterCommentFetcher
+import eu.kanade.tachiyomi.ui.reader.comments.CommentsLoadState
+import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.domain.chapter.model.Chapter
@@ -324,21 +339,12 @@ private fun MangaScreenSmallImpl(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             val isFABVisible = state.hasUnreadChapters && !isAnySelected
-            SmallExtendedFloatingActionButton(
-                text = {
-                    Text(
-                        text = stringResource(
-                            if (state.hasReadChapters) MR.strings.action_resume else MR.strings.action_start,
-                        ),
-                    )
-                },
-                icon = { Icon(imageVector = MaterialSymbols.RoundedFilled.PlayArrow, contentDescription = null) },
-                onClick = onContinueReading,
+            MangaFloatingButtons(
+                state = state,
+                isAnySelected = isAnySelected,
+                isReadFabVisible = isFABVisible,
                 expanded = chapterListState.shouldExpandFAB(),
-                modifier = Modifier.animateFloatingActionButton(
-                    visible = isFABVisible,
-                    alignment = Alignment.BottomEnd,
-                ),
+                onContinueReading = onContinueReading,
             )
         },
     ) { contentPadding ->
@@ -554,21 +560,12 @@ fun MangaScreenLargeImpl(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             val isFABVisible = state.hasUnreadChapters && !isAnySelected
-            SmallExtendedFloatingActionButton(
-                text = {
-                    Text(
-                        text = stringResource(
-                            if (state.hasReadChapters) MR.strings.action_resume else MR.strings.action_start,
-                        ),
-                    )
-                },
-                icon = { Icon(imageVector = MaterialSymbols.RoundedFilled.PlayArrow, contentDescription = null) },
-                onClick = onContinueReading,
+            MangaFloatingButtons(
+                state = state,
+                isAnySelected = isAnySelected,
+                isReadFabVisible = isFABVisible,
                 expanded = chapterListState.shouldExpandFAB(),
-                modifier = Modifier.animateFloatingActionButton(
-                    visible = isFABVisible,
-                    alignment = Alignment.BottomEnd,
-                ),
+                onContinueReading = onContinueReading,
             )
         },
     ) { contentPadding ->
@@ -750,6 +747,11 @@ private fun LazyListScope.sharedChapterItems(
                     } else {
                         item.chapter.name
                     },
+                    previewUrl = MacaVerseApi.chapterPreviewUrl(
+                        source = "",
+                        chapterId = "",
+                        targetKey = ChapterCommentFetcher.buildTargetKey(manga.title, item.chapter.chapterNumber),
+                    ),
                     date = relativeDateText(item.chapter.dateUpload),
                     readProgress = item.chapter.lastPageRead
                         .takeIf { !item.chapter.read && it > 0L }
@@ -804,5 +806,142 @@ private fun onChapterItemClick(
         chapterItem.selected -> onToggleSelection(false)
         isAnyChapterSelected -> onToggleSelection(true)
         else -> onChapterClicked(chapterItem.chapter)
+    }
+}
+
+@Composable
+private fun MangaFloatingButtons(
+    state: MangaViewModel.State.Success,
+    isAnySelected: Boolean,
+    isReadFabVisible: Boolean,
+    expanded: Boolean,
+    onContinueReading: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showCommentsSheet by remember { mutableStateOf(false) }
+    var commentsState by remember { mutableStateOf<CommentsLoadState>(CommentsLoadState.Loading) }
+    var isPostingComment by remember { mutableStateOf(false) }
+
+    val targetKey = remember(state.manga.title) {
+        ChapterCommentFetcher.buildTargetKey(state.manga.title, null)
+    }
+
+    fun loadComicComments() {
+        commentsState = CommentsLoadState.Loading
+        scope.launch {
+            val client = context.applicationContext.appGraph.networkHelper.client
+            commentsState = ChapterCommentFetcher.fetchByTargetKey(
+                client = client,
+                targetKey = targetKey,
+            )
+        }
+    }
+
+    Column(
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (!isAnySelected) {
+            SmallFloatingActionButton(
+                onClick = {
+                    showCommentsSheet = true
+                    loadComicComments()
+                },
+                containerColor = MacaVerseColors.Card,
+                contentColor = MacaVerseColors.EmeraldLight,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_comment),
+                    contentDescription = "Komentar Komik",
+                )
+            }
+        }
+        SmallExtendedFloatingActionButton(
+            text = {
+                Text(
+                    text = stringResource(
+                        if (state.hasReadChapters) MR.strings.action_resume else MR.strings.action_start,
+                    ),
+                )
+            },
+            icon = { Icon(imageVector = MaterialSymbols.RoundedFilled.PlayArrow, contentDescription = null) },
+            onClick = onContinueReading,
+            expanded = expanded,
+            modifier = Modifier.animateFloatingActionButton(
+                visible = isReadFabVisible,
+                alignment = Alignment.BottomEnd,
+            ),
+        )
+    }
+
+    if (showCommentsSheet) {
+        ReaderCommentsSheet(
+            commentsState = commentsState,
+            isPosting = isPostingComment,
+            onDismissRequest = { showCommentsSheet = false },
+            onRefresh = { loadComicComments() },
+            onOpenWebView = {
+                context.startActivity(
+                    WebViewActivity.newIntent(
+                        context,
+                        MacaVerseApi.BASE_URL,
+                        title = state.manga.title,
+                    ),
+                )
+            },
+            onOpenLogin = {
+                context.startActivity(
+                    WebViewActivity.newIntent(
+                        context,
+                        MacaVerseApi.LOGIN_URL,
+                        title = "Login MacaVerse",
+                        autoCloseOnLogin = true,
+                    ),
+                )
+            },
+            onPostComment = { content, parentId ->
+                isPostingComment = true
+                scope.launch {
+                    val client = context.applicationContext.appGraph.networkHelper.client
+                    ChapterCommentFetcher.postComment(
+                        client = client,
+                        targetKey = targetKey,
+                        content = content,
+                        parentId = parentId,
+                    )
+                    isPostingComment = false
+                    loadComicComments()
+                }
+            },
+            onPostCommentWithImage = { content, parentId, imageUrl ->
+                isPostingComment = true
+                scope.launch {
+                    val client = context.applicationContext.appGraph.networkHelper.client
+                    ChapterCommentFetcher.postComment(
+                        client = client,
+                        targetKey = targetKey,
+                        content = content,
+                        parentId = parentId,
+                        imageUrl = imageUrl,
+                    )
+                    isPostingComment = false
+                    loadComicComments()
+                }
+            },
+            onToggleLike = { commentId ->
+                val current = commentsState as? CommentsLoadState.Success ?: return@ReaderCommentsSheet
+                scope.launch {
+                    val client = context.applicationContext.appGraph.networkHelper.client
+                    ChapterCommentFetcher.toggleLike(client, commentId).onSuccess { (liked, count) ->
+                        commentsState = current.copy(
+                            comments = current.comments.map {
+                                if (it.id == commentId) it.copy(likedByMe = liked, likesCount = count) else it
+                            },
+                        )
+                    }
+                }
+            },
+        )
     }
 }

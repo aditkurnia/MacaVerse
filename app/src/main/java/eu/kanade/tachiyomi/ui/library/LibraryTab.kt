@@ -5,20 +5,27 @@ import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab as MaterialTab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,12 +35,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -52,6 +68,7 @@ import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
@@ -107,27 +124,114 @@ data object LibraryTab : Tab {
             }
         }
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            Surface(
-                tonalElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth(),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MacaVerseColors.Background),
+        ) {
+            // MacaVerse Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MacaVerseColors.Header)
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PrimaryTabRow(
-                    selectedTabIndex = subTabIndex,
-                    modifier = Modifier.statusBarsPadding(),
+                Image(
+                    painter = painterResource(R.drawable.ic_mihon),
+                    contentDescription = "MacaVerse",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(9.dp)),
+                )
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = MacaVerseColors.TextPrimary)) { append("Maca") }
+                        withStyle(SpanStyle(color = MacaVerseColors.EmeraldLight)) { append("Verse") }
+                    },
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 19.sp,
+                )
+            }
+            HorizontalDivider(color = MacaVerseColors.Border)
+
+            // Pustaka Title + Segmented Pill (1:1 Website)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "Pustaka",
+                    color = MacaVerseColors.TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Text(
+                    text = "Koleksi komik favorit dan update chapter terbarumu.",
+                    color = MacaVerseColors.TextSecondary,
+                    fontSize = 12.sp,
+                )
+                Surface(
+                    color = MacaVerseColors.Card,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MacaVerseColors.Border),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    MaterialTab(
-                        selected = subTabIndex == 0,
-                        onClick = { subTabIndex = 0 },
-                        text = { Text(text = stringResource(MR.strings.label_library)) },
-                    )
-                    MaterialTab(
-                        selected = subTabIndex == 1,
-                        onClick = { subTabIndex = 1 },
-                        text = { Text(text = stringResource(MR.strings.label_recent_updates)) },
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            color = if (subTabIndex == 0) MacaVerseColors.Emerald else MacaVerseColors.Card,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { subTabIndex = 0 },
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "🔖 Favorit",
+                                    color = if (subTabIndex == 0) MacaVerseColors.Header else MacaVerseColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                        }
+                        Surface(
+                            color = if (subTabIndex == 1) MacaVerseColors.Emerald else MacaVerseColors.Card,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { subTabIndex = 1 },
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "🔥 Update Terbaru",
+                                    color = if (subTabIndex == 1) MacaVerseColors.Header else MacaVerseColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                        }
+                    }
                 }
             }
+
             Box(
                 modifier = Modifier
                     .weight(1f)

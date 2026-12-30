@@ -1,17 +1,20 @@
 package eu.kanade.tachiyomi.data.macaverse
 
 import android.content.Context
+import android.net.Uri
 import android.webkit.CookieManager
 import androidx.compose.ui.graphics.Color
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.comments.ChapterCommentFetcher
 import kotlinx.coroutines.Dispatchers
 import tachiyomi.domain.manga.model.Manga
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import logcat.LogPriority
@@ -21,6 +24,7 @@ import okhttp3.CookieJar
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.system.logcat
 import java.net.URLEncoder
@@ -138,6 +142,35 @@ data class CommunityLikeResponseDto(
     val likesCount: Int = 0,
 )
 
+@Serializable
+data class AnnouncementReactionsDto(
+    val counts: Map<String, Int> = emptyMap(),
+    val userReaction: String? = null,
+)
+
+@Serializable
+data class MacaVerseProfileDto(
+    val id: Long = 0,
+    val email: String = "",
+    val name: String = "",
+    val username: String = "",
+    val bio: String = "",
+    val avatarUrl: String = "",
+    val hideFavorites: Boolean = false,
+)
+
+@Serializable
+private data class MacaVerseAuthMeResponseDto(
+    val user: MacaVerseProfileDto? = null,
+)
+
+@Serializable
+private data class MacaVerseProfileUpdateResponseDto(
+    val ok: Boolean = false,
+    val user: MacaVerseProfileDto? = null,
+    val error: String? = null,
+)
+
 object MacaVerseApi {
     const val BASE_URL = "https://macaverse.my.id"
     const val LOGIN_URL = "$BASE_URL/api/auth/google"
@@ -230,6 +263,121 @@ object MacaVerseApi {
             }
         }
 
+    suspend fun fetchAnnouncementReactions(
+        context: Context,
+        announcementId: Long,
+    ): AnnouncementReactionsDto = withContext(Dispatchers.IO) {
+        try {
+            val client = context.applicationContext.appGraph.networkHelper.client
+            val request = GET(
+                url = "$BASE_URL/api/announcements/$announcementId/react?t=${System.currentTimeMillis()}",
+                headers = authHeaders(),
+                cache = CacheControl.FORCE_NETWORK,
+            )
+            val response = rawClient(client).newCall(request).awaitSuccess()
+            json.decodeFromString<AnnouncementReactionsDto>(response.body.string())
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Failed to fetch announcement reactions" }
+            AnnouncementReactionsDto()
+        }
+    }
+
+    suspend fun reactAnnouncement(
+        context: Context,
+        announcementId: Long,
+        reaction: String,
+    ): Result<AnnouncementReactionsDto> = withContext(Dispatchers.IO) {
+        runCatching {
+            val client = context.applicationContext.appGraph.networkHelper.client
+            val payload = buildJsonObject {
+                put("reaction", reaction)
+            }.toString()
+            val body = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = POST(
+                url = "$BASE_URL/api/announcements/$announcementId/react",
+                headers = authHeaders(),
+                body = body,
+                cache = CacheControl.FORCE_NETWORK,
+            )
+            val response = rawClient(client).newCall(request).awaitSuccess()
+            json.decodeFromString<AnnouncementReactionsDto>(response.body.string())
+        }
+    }
+
+    suspend fun fetchProfile(context: Context): MacaVerseProfileDto? = withContext(Dispatchers.IO) {
+        try {
+            val client = context.applicationContext.appGraph.networkHelper.client
+            val request = GET(
+                url = "$BASE_URL/api/auth/me?t=${System.currentTimeMillis()}",
+                headers = authHeaders(),
+                cache = CacheControl.FORCE_NETWORK,
+            )
+            val response = rawClient(client).newCall(request).awaitSuccess()
+            val dto = json.decodeFromString<MacaVerseAuthMeResponseDto>(response.body.string())
+            dto.user
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Failed to fetch MacaVerse profile" }
+            null
+        }
+    }
+
+    suspend fun updateProfile(
+        context: Context,
+        name: String,
+        username: String,
+        bio: String,
+        avatarUrl: String,
+        hideFavorites: Boolean,
+    ): Result<MacaVerseProfileDto> = withContext(Dispatchers.IO) {
+        runCatching {
+            val client = context.applicationContext.appGraph.networkHelper.client
+            val payload = buildJsonObject {
+                put("name", name.trim())
+                put("username", username.trim())
+                put("bio", bio.trim())
+                put("avatarUrl", avatarUrl.trim())
+                put("hideFavorites", hideFavorites)
+            }.toString()
+            val body = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+                .url("$BASE_URL/api/account/profile")
+                .headers(authHeaders())
+                .patch(body)
+                .cacheControl(CacheControl.FORCE_NETWORK)
+                .build()
+            val response = rawClient(client).newCall(request).execute()
+            val raw = response.body.string()
+            val parsed = runCatching {
+                json.decodeFromString<MacaVerseProfileUpdateResponseDto>(raw)
+            }.getOrNull()
+            if (!response.isSuccessful) {
+                throw IllegalStateException(parsed?.error ?: "Gagal menyimpan profil (${response.code})")
+            }
+            parsed?.user ?: throw IllegalStateException("Respons profil tidak valid")
+        }
+    }
+
+    suspend fun logout(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val client = context.applicationContext.appGraph.networkHelper.client
+            val emptyBody = "".toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = POST(
+                url = "$BASE_URL/api/auth/logout",
+                headers = authHeaders(),
+                body = emptyBody,
+                cache = CacheControl.FORCE_NETWORK,
+            )
+            runCatching { rawClient(client).newCall(request).execute().close() }
+            runCatching {
+                val cm = CookieManager.getInstance()
+                cm.setCookie(BASE_URL, "komik_user_session=; Max-Age=0; Path=/")
+                cm.setCookie("https://www.macaverse.my.id", "komik_user_session=; Max-Age=0; Path=/")
+                cm.flush()
+            }
+            Unit
+        }
+    }
+
     suspend fun fetchCommunityPosts(
         context: Context,
         sort: String = "latest",
@@ -254,12 +402,32 @@ object MacaVerseApi {
     suspend fun createCommunityPost(
         context: Context,
         content: String,
+        imageUrl: String = "",
+        comics: List<CommunityComicAttachmentDto> = emptyList(),
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val client = context.applicationContext.appGraph.networkHelper.client
             val payload = buildJsonObject {
                 put("content", content)
-                put("imageUrl", "")
+                put("imageUrl", imageUrl)
+                if (comics.isNotEmpty()) {
+                    put(
+                        "comics",
+                        buildJsonArray {
+                            comics.forEach { c ->
+                                add(
+                                    buildJsonObject {
+                                        put("normalizedKey", c.normalizedKey)
+                                        put("title", c.title)
+                                        put("coverUrl", c.coverUrl)
+                                        put("sourceId", c.sourceId)
+                                        put("mangaId", c.mangaId)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
             }.toString()
             val body = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
             val request = POST(
@@ -269,6 +437,31 @@ object MacaVerseApi {
                 cache = CacheControl.FORCE_NETWORK,
             )
             rawClient(client).newCall(request).awaitSuccess().close()
+        }
+    }
+
+    suspend fun uploadImageFromUri(
+        context: Context,
+        uri: Uri,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val resolver = context.contentResolver
+            val mimeType = resolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+            val ext = when {
+                mimeType.contains("png") -> "png"
+                mimeType.contains("webp") -> "webp"
+                mimeType.contains("gif") -> "gif"
+                else -> "jpg"
+            }
+            val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Tidak bisa membaca file gambar")
+            val client = context.applicationContext.appGraph.networkHelper.client
+            ChapterCommentFetcher.uploadCommentImage(
+                client = client,
+                bytes = bytes,
+                fileName = "upload_${System.currentTimeMillis()}.$ext",
+                mimeType = mimeType,
+            ).getOrThrow()
         }
     }
 

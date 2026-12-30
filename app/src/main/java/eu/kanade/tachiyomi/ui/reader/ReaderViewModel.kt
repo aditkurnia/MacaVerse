@@ -959,7 +959,7 @@ class ReaderViewModel(
         loadChapterComments()
     }
 
-    fun postComment(content: String, parentId: Long? = null) {
+    fun postComment(content: String, parentId: Long? = null, imageUrl: String = "") {
         val current = commentsState.value as? CommentsLoadState.Success ?: return
         if (mutableIsPostingComment.value) return
 
@@ -971,6 +971,7 @@ class ReaderViewModel(
                 targetKey = current.targetKey,
                 content = content,
                 parentId = parentId,
+                imageUrl = imageUrl,
             )
             mutableIsPostingComment.value = false
             loadChapterComments()

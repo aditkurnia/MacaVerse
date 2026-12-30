@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.komunitas
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,8 +23,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -52,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.TabOptions
@@ -63,6 +70,7 @@ import eu.kanade.tachiyomi.data.macaverse.CommunityComicAttachmentDto
 import eu.kanade.tachiyomi.data.macaverse.CommunityPostDto
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseApi
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseComicDto
 import eu.kanade.tachiyomi.data.macaverse.formatRelativeTimeEpoch
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
@@ -105,7 +113,7 @@ data object KomunitasTab : Tab {
         var isLoadingMore by remember { mutableStateOf(false) }
         var endReached by remember { mutableStateOf(false) }
         var currentUser by remember { mutableStateOf<VpsUser?>(null) }
-        var composerText by remember { mutableStateOf("") }
+        var showCreatePostModal by remember { mutableStateOf(false) }
         var isPosting by remember { mutableStateOf(false) }
 
         var activePostComments by remember { mutableStateOf<CommunityPostDto?>(null) }
@@ -271,62 +279,67 @@ data object KomunitasTab : Tab {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    // Composer card
+                    // Composer trigger card matching website
                     if (currentUser != null) {
                         item(key = "composer") {
                             Surface(
                                 color = MacaVerseColors.Card,
                                 shape = RoundedCornerShape(16.dp),
                                 border = BorderStroke(1.dp, MacaVerseColors.Border),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { showCreatePostModal = true },
                             ) {
-                                Column(
+                                Row(
                                     modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    OutlinedTextField(
-                                        value = composerText,
-                                        onValueChange = { composerText = it },
-                                        placeholder = {
-                                            Text(
-                                                "Bagikan rekomendasi atau diskusi komik...",
-                                                color = MacaVerseColors.TextMuted,
-                                                fontSize = 13.sp,
-                                            )
-                                        },
-                                        maxLines = 4,
-                                        enabled = !isPosting,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
-                                    ) {
-                                        Button(
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = MacaVerseColors.Emerald,
-                                                contentColor = MacaVerseColors.Header,
-                                            ),
-                                            enabled = !isPosting && composerText.isNotBlank(),
-                                            onClick = {
-                                                val text = composerText.trim()
-                                                if (text.isEmpty()) return@Button
-                                                isPosting = true
-                                                scope.launch {
-                                                    MacaVerseApi.createCommunityPost(context, text)
-                                                        .onSuccess {
-                                                            composerText = ""
-                                                            loadPosts(reset = true)
-                                                        }
-                                                    isPosting = false
-                                                }
-                                            },
+                                    if (!currentUser?.avatarUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = currentUser?.avatarUrl,
+                                            contentDescription = currentUser?.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(MacaVerseColors.CardElevated),
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(MacaVerseColors.EmeraldTint),
+                                            contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
-                                                text = if (isPosting) "Mengirim..." else "Posting",
+                                                text = (currentUser?.name ?: "U").take(1).uppercase(),
+                                                color = MacaVerseColors.EmeraldLight,
                                                 fontWeight = FontWeight.Bold,
                                             )
                                         }
+                                    }
+                                    val firstName = currentUser?.name?.split(" ")?.firstOrNull().orEmpty()
+                                    Text(
+                                        text = if (firstName.isNotBlank()) "Mau bahas komik apa, $firstName?" else "Mau bahas komik apa?",
+                                        color = MacaVerseColors.TextSecondary,
+                                        fontSize = 13.sp,
+                                        maxLines = 2,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Surface(
+                                        color = MacaVerseColors.Emerald,
+                                        shape = RoundedCornerShape(10.dp),
+                                    ) {
+                                        Text(
+                                            text = "Posting",
+                                            color = MacaVerseColors.Header,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        )
                                     }
                                 }
                             }
@@ -449,6 +462,21 @@ data object KomunitasTab : Tab {
                         loadCommentsForPost(targetPost)
                     }
                 },
+                onPostCommentWithImage = { content, parentId, imageUrl ->
+                    isPostingComment = true
+                    scope.launch {
+                        val client = context.applicationContext.appGraph.networkHelper.client
+                        ChapterCommentFetcher.postComment(
+                            client = client,
+                            targetKey = "community:post:${targetPost.id}",
+                            content = content,
+                            parentId = parentId,
+                            imageUrl = imageUrl,
+                        )
+                        isPostingComment = false
+                        loadCommentsForPost(targetPost)
+                    }
+                },
                 onToggleLike = { commentId ->
                     val current = commentsState as? CommentsLoadState.Success ?: return@ReaderCommentsSheet
                     scope.launch {
@@ -463,6 +491,386 @@ data object KomunitasTab : Tab {
                     }
                 },
             )
+        }
+
+        if (showCreatePostModal && currentUser != null) {
+            CreateCommunityPostDialog(
+                currentUser = currentUser!!,
+                isPosting = isPosting,
+                onDismiss = { if (!isPosting) showCreatePostModal = false },
+                onSubmit = { content, imageUrl, comics ->
+                    isPosting = true
+                    scope.launch {
+                        MacaVerseApi.createCommunityPost(
+                            context = context,
+                            content = content,
+                            imageUrl = imageUrl,
+                            comics = comics,
+                        ).onSuccess {
+                            showCreatePostModal = false
+                            loadPosts(reset = true)
+                        }.onFailure { err ->
+                            context.toast(err.message ?: "Gagal membuat postingan")
+                        }
+                        isPosting = false
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreateCommunityPostDialog(
+    currentUser: VpsUser,
+    isPosting: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (content: String, imageUrl: String, comics: List<CommunityComicAttachmentDto>) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var text by remember { mutableStateOf("") }
+    var imageUrl by remember { mutableStateOf("") }
+    var isUploadingImage by remember { mutableStateOf(false) }
+    var attachedComics by remember { mutableStateOf<List<CommunityComicAttachmentDto>>(emptyList()) }
+    var showComicPicker by remember { mutableStateOf(false) }
+    var comicSearchQuery by remember { mutableStateOf("") }
+    var comicSearchResults by remember { mutableStateOf<List<MacaVerseComicDto>>(emptyList()) }
+    var isSearchingComics by remember { mutableStateOf(false) }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            isUploadingImage = true
+            scope.launch {
+                MacaVerseApi.uploadImageFromUri(context, uri)
+                    .onSuccess { url -> imageUrl = url }
+                    .onFailure { err -> context.toast(err.message ?: "Gagal unggah gambar") }
+                isUploadingImage = false
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            color = MacaVerseColors.Card,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, MacaVerseColors.Border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 620.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Buat Postingan",
+                        color = MacaVerseColors.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = "✕",
+                        color = MacaVerseColors.TextSecondary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss)
+                            .padding(6.dp),
+                    )
+                }
+                HorizontalDivider(color = MacaVerseColors.Border)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!currentUser.avatarUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = currentUser.avatarUrl,
+                            contentDescription = currentUser.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape),
+                        )
+                    }
+                    Text(
+                        text = "Posting sebagai ",
+                        color = MacaVerseColors.TextSecondary,
+                        fontSize = 12.sp,
+                    )
+                    Text(
+                        text = currentUser.name,
+                        color = MacaVerseColors.EmeraldLight,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { if (it.length <= 2000) text = it },
+                    placeholder = {
+                        Text(
+                            "Mau bahas komik apa hari ini? Tulis pendapat, rekomendasi, atau ajak diskusi...",
+                            color = MacaVerseColors.TextMuted,
+                            fontSize = 13.sp,
+                        )
+                    },
+                    minLines = 4,
+                    maxLines = 8,
+                    enabled = !isPosting,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "${text.length}/2000",
+                    color = MacaVerseColors.TextMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.End),
+                )
+
+                if (imageUrl.isNotBlank()) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        AsyncImage(
+                            model = imageUrl,
+                            contentDescription = "Lampiran gambar",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MacaVerseColors.Header),
+                        )
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.7f),
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .clip(CircleShape)
+                                .clickable { imageUrl = "" },
+                        ) {
+                            Text(
+                                text = "✕",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (attachedComics.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(attachedComics) { comic ->
+                            Surface(
+                                color = MacaVerseColors.EmeraldTint,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = comic.title,
+                                        color = MacaVerseColors.EmeraldText,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = "✕",
+                                        color = MacaVerseColors.Rose,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.clickable {
+                                            attachedComics = attachedComics.filterNot { it.normalizedKey == comic.normalizedKey }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Surface(
+                        color = MacaVerseColors.CardElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MacaVerseColors.Border),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !isUploadingImage && !isPosting) {
+                                imagePicker.launch("image/*")
+                            },
+                    ) {
+                        Text(
+                            text = if (isUploadingImage) "Mengunggah..." else "🖼️ Gambar",
+                            color = MacaVerseColors.TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        )
+                    }
+                    Surface(
+                        color = MacaVerseColors.CardElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MacaVerseColors.Border),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showComicPicker = !showComicPicker },
+                    ) {
+                        Text(
+                            text = "📖 Lampirkan Komik",
+                            color = MacaVerseColors.TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        )
+                    }
+                }
+
+                if (showComicPicker) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MacaVerseColors.Header)
+                            .padding(10.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = comicSearchQuery,
+                                onValueChange = { comicSearchQuery = it },
+                                placeholder = { Text("Cari judul komik...", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Surface(
+                                color = MacaVerseColors.Emerald,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        val q = comicSearchQuery.trim()
+                                        if (q.isBlank()) return@clickable
+                                        isSearchingComics = true
+                                        scope.launch {
+                                            comicSearchResults = MacaVerseApi.fetchComics(
+                                                context = context,
+                                                query = q,
+                                                page = 1,
+                                            ).take(6)
+                                            isSearchingComics = false
+                                        }
+                                    },
+                            ) {
+                                Text(
+                                    text = "Cari",
+                                    color = MacaVerseColors.Header,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
+                        if (isSearchingComics) {
+                            CircularProgressIndicator(
+                                color = MacaVerseColors.Emerald,
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            comicSearchResults.forEach { comic ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            val attachment = CommunityComicAttachmentDto(
+                                                normalizedKey = comic.normalizedKey,
+                                                title = comic.title,
+                                                coverUrl = comic.coverUrl,
+                                                sourceId = comic.primarySource,
+                                                mangaId = comic.primaryId,
+                                            )
+                                            if (attachedComics.none { it.normalizedKey == attachment.normalizedKey }) {
+                                                attachedComics = attachedComics + attachment
+                                            }
+                                            showComicPicker = false
+                                            comicSearchQuery = ""
+                                            comicSearchResults = emptyList()
+                                        }
+                                        .padding(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    AsyncImage(
+                                        model = comic.coverUrl,
+                                        contentDescription = comic.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .width(28.dp)
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(4.dp)),
+                                    )
+                                    Text(
+                                        text = comic.title,
+                                        color = MacaVerseColors.TextPrimary,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Button(
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MacaVerseColors.Emerald,
+                            contentColor = MacaVerseColors.Header,
+                        ),
+                        enabled = !isPosting && !isUploadingImage && (text.isNotBlank() || imageUrl.isNotBlank()),
+                        onClick = { onSubmit(text.trim(), imageUrl, attachedComics) },
+                    ) {
+                        Text(
+                            text = if (isPosting) "Mengirim..." else "Posting",
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -557,23 +965,30 @@ private fun CommunityPostCard(
                         if (post.authorRole.equals("admin", ignoreCase = true) ||
                             post.authorRole.equals("moderator", ignoreCase = true)
                         ) {
+                            val isMod = post.authorRole.equals("moderator", ignoreCase = true)
                             Surface(
-                                color = MacaVerseColors.EmeraldTint,
+                                color = if (isMod) Color(0xFF0EA5E9) else MacaVerseColors.EmeraldTint,
                                 shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
+                                border = if (isMod) null else BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
                             ) {
                                 Text(
-                                    text = post.authorRole.replaceFirstChar { it.uppercase() },
-                                    color = MacaVerseColors.EmeraldText,
+                                    text = post.authorRole.uppercase(),
+                                    color = if (isMod) Color(0xFF090B10) else MacaVerseColors.EmeraldText,
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
                         }
                     }
+                    val meta = buildString {
+                        if (post.authorUsername.isNotBlank()) {
+                            append("@${post.authorUsername} · ")
+                        }
+                        append(formatRelativeTimeEpoch(post.createdAt))
+                    }
                     Text(
-                        text = formatRelativeTimeEpoch(post.createdAt),
+                        text = meta,
                         color = MacaVerseColors.TextMuted,
                         fontSize = 11.sp,
                     )
@@ -603,42 +1018,30 @@ private fun CommunityPostCard(
             }
 
             if (post.comics.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(post.comics) { comic ->
-                        Surface(
-                            color = MacaVerseColors.CardElevated,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    post.comics.forEach { comic ->
+                        Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onComicClick(comic) },
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onComicClick(comic) }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (comic.coverUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = comic.coverUrl,
-                                        contentDescription = comic.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .width(34.dp)
-                                            .height(46.dp)
-                                            .clip(RoundedCornerShape(6.dp)),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                }
-                                Text(
-                                    text = comic.title,
-                                    color = MacaVerseColors.TextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                )
-                            }
+                            Text(
+                                text = "📖 KOMIK TERKAIT",
+                                color = MacaVerseColors.TextMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = comic.title,
+                                color = MacaVerseColors.EmeraldLight,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }

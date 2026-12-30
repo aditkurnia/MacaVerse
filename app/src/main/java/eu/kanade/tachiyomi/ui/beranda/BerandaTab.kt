@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -71,6 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.TabOptions
@@ -83,12 +89,15 @@ import eu.kanade.presentation.browse.components.RemoveMangaDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.manga.DuplicateMangaDialog
+import eu.kanade.presentation.reader.ReaderCommentsSheet
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.macaverse.AnnouncementReactionsDto
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseAnnouncementDto
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseApi
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseComicDto
+import eu.kanade.tachiyomi.data.macaverse.formatRelativeTimeEpoch
 import eu.kanade.tachiyomi.data.macaverse.formatRelativeTimeId
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel
@@ -100,6 +109,7 @@ import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.more.ExtensionTerminalScreen
 import eu.kanade.tachiyomi.ui.reader.comments.ChapterCommentFetcher
+import eu.kanade.tachiyomi.ui.reader.comments.CommentsLoadState
 import eu.kanade.tachiyomi.ui.reader.comments.VpsUser
 import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
@@ -179,11 +189,41 @@ data object BerandaTab : Tab {
         var searchOpen by rememberSaveable { mutableStateOf(false) }
         var searchQuery by rememberSaveable { mutableStateOf("") }
         var appliedQuery by rememberSaveable { mutableStateOf("") }
+        var searchHistory by remember { mutableStateOf(loadSearchHistory(context)) }
+
+        fun submitSearch(raw: String) {
+            val trimmed = raw.trim()
+            searchQuery = trimmed
+            appliedQuery = trimmed
+            if (trimmed.isNotBlank()) {
+                searchHistory = saveSearchHistory(context, trimmed)
+            }
+            searchOpen = false
+        }
 
         var banners by remember { mutableStateOf<List<BerandaBannerDto>>(emptyList()) }
         var announcements by remember { mutableStateOf<List<MacaVerseAnnouncementDto>>(emptyList()) }
         var currentUser by remember { mutableStateOf<VpsUser?>(null) }
         var isOpeningComic by remember { mutableStateOf(false) }
+
+        // Announcement detail modal & comments state
+        var activeAnnouncement by remember { mutableStateOf<MacaVerseAnnouncementDto?>(null) }
+        var announcementReactions by remember { mutableStateOf(AnnouncementReactionsDto()) }
+        var isReacting by remember { mutableStateOf(false) }
+        var activeAnnouncementComments by remember { mutableStateOf<MacaVerseAnnouncementDto?>(null) }
+        var announcementCommentsState by remember { mutableStateOf<CommentsLoadState>(CommentsLoadState.Loading) }
+        var isPostingAnnouncementComment by remember { mutableStateOf(false) }
+
+        fun loadAnnouncementComments(item: MacaVerseAnnouncementDto) {
+            announcementCommentsState = CommentsLoadState.Loading
+            scope.launch {
+                val client = context.applicationContext.appGraph.networkHelper.client
+                announcementCommentsState = ChapterCommentFetcher.fetchByTargetKey(
+                    client = client,
+                    targetKey = "announcement:${item.id}",
+                )
+            }
+        }
 
         val openMacaVerseComic: (MacaVerseComicDto) -> Unit = { comic ->
             if (!isOpeningComic) {
@@ -226,6 +266,7 @@ data object BerandaTab : Tab {
                     currentUser = currentUser,
                     searchOpen = searchOpen,
                     searchQuery = searchQuery,
+                    searchHistory = searchHistory,
                     onToggleSearch = {
                         searchOpen = !searchOpen
                         if (!searchOpen) {
@@ -234,7 +275,12 @@ data object BerandaTab : Tab {
                         }
                     },
                     onSearchQueryChange = { searchQuery = it },
-                    onSearchSubmit = { appliedQuery = searchQuery.trim() },
+                    onSearchSubmit = { submitSearch(searchQuery) },
+                    onSelectHistory = { submitSearch(it) },
+                    onClearHistory = {
+                        clearSearchHistory(context)
+                        searchHistory = emptyList()
+                    },
                     onLoginClick = {
                         context.startActivity(
                             WebViewActivity.newIntent(
@@ -276,7 +322,19 @@ data object BerandaTab : Tab {
                     // Pengumuman (from website DB)
                     val topAnnouncement = announcements.firstOrNull()
                     if (topAnnouncement != null) {
-                        AnnouncementCard(announcement = topAnnouncement)
+                        AnnouncementCard(
+                            announcement = topAnnouncement,
+                            onClick = {
+                                activeAnnouncement = topAnnouncement
+                                announcementReactions = AnnouncementReactionsDto()
+                                scope.launch {
+                                    announcementReactions = MacaVerseApi.fetchAnnouncementReactions(
+                                        context = context,
+                                        announcementId = topAnnouncement.id,
+                                    )
+                                }
+                            },
+                        )
                     }
 
                     // Update Favorite Carousel (dari library favorit user)
@@ -339,6 +397,120 @@ data object BerandaTab : Tab {
                 sectionsHeader = homeSectionsHeader,
                 activeTab = activeTab,
                 query = appliedQuery,
+            )
+        }
+
+        val openedAnnouncement = activeAnnouncement
+        if (openedAnnouncement != null) {
+            AnnouncementDetailDialog(
+                announcement = openedAnnouncement,
+                reactions = announcementReactions,
+                isReacting = isReacting,
+                onDismiss = { activeAnnouncement = null },
+                onReact = { reactionKey ->
+                    if (isReacting) return@AnnouncementDetailDialog
+                    if (currentUser == null) {
+                        context.toast("Silakan masuk dulu untuk memberi reaksi")
+                        context.startActivity(
+                            WebViewActivity.newIntent(
+                                context,
+                                MacaVerseApi.LOGIN_URL,
+                                title = "Login MacaVerse",
+                                autoCloseOnLogin = true,
+                            ),
+                        )
+                        return@AnnouncementDetailDialog
+                    }
+                    isReacting = true
+                    scope.launch {
+                        MacaVerseApi.reactAnnouncement(
+                            context = context,
+                            announcementId = openedAnnouncement.id,
+                            reaction = reactionKey,
+                        ).onSuccess { updated ->
+                            announcementReactions = updated
+                        }.onFailure {
+                            context.toast("Gagal mengirim reaksi")
+                        }
+                        isReacting = false
+                    }
+                },
+                onOpenComments = {
+                    activeAnnouncement = null
+                    activeAnnouncementComments = openedAnnouncement
+                    loadAnnouncementComments(openedAnnouncement)
+                },
+            )
+        }
+
+        val commentAnnouncement = activeAnnouncementComments
+        if (commentAnnouncement != null) {
+            ReaderCommentsSheet(
+                commentsState = announcementCommentsState,
+                isPosting = isPostingAnnouncementComment,
+                onDismissRequest = { activeAnnouncementComments = null },
+                onRefresh = { loadAnnouncementComments(commentAnnouncement) },
+                onOpenWebView = {
+                    context.startActivity(
+                        WebViewActivity.newIntent(
+                            context,
+                            MacaVerseApi.BASE_URL,
+                            title = "MacaVerse",
+                        ),
+                    )
+                },
+                onOpenLogin = {
+                    context.startActivity(
+                        WebViewActivity.newIntent(
+                            context,
+                            MacaVerseApi.LOGIN_URL,
+                            title = "Login MacaVerse",
+                            autoCloseOnLogin = true,
+                        ),
+                    )
+                },
+                onPostComment = { content, parentId ->
+                    isPostingAnnouncementComment = true
+                    scope.launch {
+                        val client = context.applicationContext.appGraph.networkHelper.client
+                        ChapterCommentFetcher.postComment(
+                            client = client,
+                            targetKey = "announcement:${commentAnnouncement.id}",
+                            content = content,
+                            parentId = parentId,
+                        )
+                        isPostingAnnouncementComment = false
+                        loadAnnouncementComments(commentAnnouncement)
+                    }
+                },
+                onPostCommentWithImage = { content, parentId, imageUrl ->
+                    isPostingAnnouncementComment = true
+                    scope.launch {
+                        val client = context.applicationContext.appGraph.networkHelper.client
+                        ChapterCommentFetcher.postComment(
+                            client = client,
+                            targetKey = "announcement:${commentAnnouncement.id}",
+                            content = content,
+                            parentId = parentId,
+                            imageUrl = imageUrl,
+                        )
+                        isPostingAnnouncementComment = false
+                        loadAnnouncementComments(commentAnnouncement)
+                    }
+                },
+                onToggleLike = { commentId ->
+                    val current = announcementCommentsState as? CommentsLoadState.Success ?: return@ReaderCommentsSheet
+                    scope.launch {
+                        val client = context.applicationContext.appGraph.networkHelper.client
+                        ChapterCommentFetcher.toggleLike(client, commentId).onSuccess { (liked, count) ->
+                            announcementCommentsState = current.copy(
+                                comments = current.comments.map {
+                                    if (it.id == commentId) it.copy(likedByMe = liked, likesCount = count) else it
+                                },
+                            )
+                        }
+                    }
+                },
             )
         }
     }
@@ -655,9 +827,12 @@ private fun MacaVerseHeaderBar(
     currentUser: VpsUser?,
     searchOpen: Boolean,
     searchQuery: String,
+    searchHistory: List<String>,
     onToggleSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
+    onSelectHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
     onLoginClick: () -> Unit,
 ) {
     Column(
@@ -738,31 +913,228 @@ private fun MacaVerseHeaderBar(
 
         if (searchOpen) {
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Surface(
+                color = MacaVerseColors.Card,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MacaVerseColors.Border),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    placeholder = { Text("Cari judul komik...", color = MacaVerseColors.TextMuted, fontSize = 13.sp) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchQueryChange,
+                            placeholder = { Text("Cari judul komik...", color = MacaVerseColors.TextMuted, fontSize = 13.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Surface(
+                            color = MacaVerseColors.Emerald,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onSearchSubmit),
+                        ) {
+                            Text(
+                                text = "Cari",
+                                color = MacaVerseColors.Header,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                    if (searchHistory.isNotEmpty()) {
+                        HorizontalDivider(color = MacaVerseColors.BorderSubtle)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "RIWAYAT PENCARIAN",
+                                color = MacaVerseColors.TextMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Hapus",
+                                color = MacaVerseColors.Rose,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onClearHistory)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        searchHistory.forEach { item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSelectHistory(item) }
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(text = "🕒", fontSize = 12.sp)
+                                Text(
+                                    text = item,
+                                    color = MacaVerseColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val SEARCH_HISTORY_PREFS = "macaverse_search_history"
+private const val SEARCH_HISTORY_KEY = "items_v1"
+
+private fun loadSearchHistory(context: android.content.Context): List<String> {
+    val raw = context.getSharedPreferences(SEARCH_HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+        .getString(SEARCH_HISTORY_KEY, "")
+        .orEmpty()
+    return raw.split("\n").map { it.trim() }.filter { it.isNotBlank() }.take(8)
+}
+
+private fun saveSearchHistory(context: android.content.Context, query: String): List<String> {
+    val updated = (listOf(query) + loadSearchHistory(context).filterNot { it.equals(query, ignoreCase = true) })
+        .take(8)
+    context.getSharedPreferences(SEARCH_HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putString(SEARCH_HISTORY_KEY, updated.joinToString("\n"))
+        .apply()
+    return updated
+}
+
+private fun clearSearchHistory(context: android.content.Context) {
+    context.getSharedPreferences(SEARCH_HISTORY_PREFS, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .remove(SEARCH_HISTORY_KEY)
+        .apply()
+}
+
+@Composable
+private fun AnnouncementCard(
+    announcement: MacaVerseAnnouncementDto,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text = "📢", fontSize = 16.sp)
+            Text(
+                text = "Pengumuman",
+                color = MacaVerseColors.TextPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
+        Surface(
+            color = MacaVerseColors.Card,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, MacaVerseColors.Border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClick = onClick),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (announcement.isPinned == 1) {
+                        Text(
+                            text = "📌 Disematkan",
+                            color = MacaVerseColors.Amber,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Surface(
+                        color = MacaVerseColors.EmeraldTint,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
+                    ) {
+                        Text(
+                            text = announcement.badge.ifBlank { "PENGUMUMAN" }.uppercase(),
+                            color = MacaVerseColors.EmeraldText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = announcement.title,
+                    color = MacaVerseColors.TextPrimary,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Surface(
-                    color = MacaVerseColors.Emerald,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onSearchSubmit),
+                Text(
+                    text = announcement.content,
+                    color = MacaVerseColors.TextSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (announcement.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = announcement.imageUrl,
+                        contentDescription = announcement.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MacaVerseColors.Header),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Cari",
-                        color = MacaVerseColors.Header,
+                        text = formatRelativeTimeEpoch(announcement.createdAt),
+                        color = MacaVerseColors.TextMuted,
+                        fontSize = 11.sp,
+                    )
+                    Text(
+                        text = "Baca selengkapnya →",
+                        color = MacaVerseColors.EmeraldLight,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     )
                 }
             }
@@ -770,52 +1142,205 @@ private fun MacaVerseHeaderBar(
     }
 }
 
+private val ANNOUNCEMENT_REACTION_OPTIONS = listOf(
+    Triple("like", "👍", "Suka"),
+    Triple("love", "❤️", "Cinta"),
+    Triple("haha", "😂", "Haha"),
+    Triple("wow", "😮", "Wow"),
+    Triple("sad", "😢", "Sedih"),
+    Triple("angry", "😡", "Marah"),
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AnnouncementCard(announcement: MacaVerseAnnouncementDto) {
-    Surface(
-        color = MacaVerseColors.Card,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+private fun AnnouncementDetailDialog(
+    announcement: MacaVerseAnnouncementDto,
+    reactions: AnnouncementReactionsDto,
+    isReacting: Boolean,
+    onDismiss: () -> Unit,
+    onReact: (String) -> Unit,
+    onOpenComments: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Surface(
+            color = MacaVerseColors.Card,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, MacaVerseColors.Border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 620.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Surface(
-                    color = MacaVerseColors.EmeraldTint,
-                    shape = RoundedCornerShape(6.dp),
+                // Header badges + close
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = announcement.badge.ifBlank { "Pengumuman" },
-                        color = MacaVerseColors.EmeraldText,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+                    if (announcement.isPinned == 1) {
+                        Surface(
+                            color = MacaVerseColors.Amber.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
+                            Text(
+                                text = "Disematkan",
+                                color = MacaVerseColors.Amber,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Surface(
+                        color = MacaVerseColors.EmeraldTint,
+                        shape = RoundedCornerShape(6.dp),
+                    ) {
+                        Text(
+                            text = announcement.badge.ifBlank { "Pengumuman" },
+                            color = MacaVerseColors.EmeraldText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    Surface(
+                        color = MacaVerseColors.CardElevated,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "✕",
+                                color = MacaVerseColors.TextSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
                 }
+
                 Text(
                     text = announcement.title,
                     color = MacaVerseColors.TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
                 )
+
+                val dateLabel = formatRelativeTimeEpoch(announcement.createdAt)
+                if (dateLabel.isNotBlank()) {
+                    Text(
+                        text = dateLabel,
+                        color = MacaVerseColors.TextMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+
+                if (announcement.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = announcement.imageUrl,
+                        contentDescription = announcement.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MacaVerseColors.Header),
+                    )
+                }
+
+                Text(
+                    text = announcement.content,
+                    color = MacaVerseColors.TextSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                )
+
+                HorizontalDivider(color = MacaVerseColors.Border)
+
+                // 6 Facebook-style reactions
+                Text(
+                    text = "Reaksi",
+                    color = MacaVerseColors.TextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ANNOUNCEMENT_REACTION_OPTIONS.forEach { (key, emoji, _) ->
+                        val count = reactions.counts[key] ?: 0
+                        val active = reactions.userReaction == key
+                        Surface(
+                            color = if (active) MacaVerseColors.EmeraldTint else MacaVerseColors.CardElevated,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) MacaVerseColors.Emerald else MacaVerseColors.Border,
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(enabled = !isReacting) { onReact(key) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(text = emoji, fontSize = 14.sp)
+                                if (count > 0) {
+                                    Text(
+                                        text = count.toString(),
+                                        color = if (active) MacaVerseColors.EmeraldText else MacaVerseColors.TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                // Comments CTA button
+                Surface(
+                    color = MacaVerseColors.Emerald,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenComments),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Lihat Komentar Pengumuman",
+                            color = MacaVerseColors.Header,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
             }
-            Text(
-                text = announcement.content,
-                color = MacaVerseColors.TextSecondary,
-                fontSize = 12.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
