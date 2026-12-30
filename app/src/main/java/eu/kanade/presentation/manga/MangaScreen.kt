@@ -764,16 +764,13 @@ private fun LazyListScope.sharedChapterItems(
                     sourceName = source.name,
                     chapterUrl = item.chapter.url,
                 )
-                val cachedGenerated = ChapterPreviewGenerator.getCached(itemContext, item.chapter.id)
-                val serverPreview = if (previewSource.isNotBlank() && previewChapterId.isNotBlank()) {
-                    MacaVerseApi.chapterPreviewUrl(
-                        source = previewSource,
-                        chapterId = previewChapterId,
-                        targetKey = ChapterCommentFetcher.buildTargetKey(manga.title, item.chapter.chapterNumber),
-                    )
-                } else {
-                    null
-                }
+                // Always prioritize MacaVerse DB / admin custom preview first (works by targetKey even for any extension)
+                val serverPreview = MacaVerseApi.chapterPreviewUrl(
+                    source = previewSource,
+                    chapterId = previewChapterId,
+                    targetKey = ChapterCommentFetcher.buildTargetKey(manga.title, item.chapter.chapterNumber),
+                    mode = "hybrid",
+                )
                 val sourceHeaders = remember(source) {
                     (source as? HttpSource)?.headers?.toMultimap()
                         ?.mapValues { it.value.joinToString(", ") }
@@ -788,14 +785,16 @@ private fun LazyListScope.sharedChapterItems(
                     } else {
                         item.chapter.name
                     },
-                    previewUrl = cachedGenerated ?: serverPreview,
+                    previewUrl = serverPreview,
                     fallbackPreviewHeaders = sourceHeaders,
                     onFallbackPreviewResolve = {
-                        ChapterPreviewGenerator.generatePreviewUrl(
-                            context = itemContext,
-                            source = source,
-                            chapter = item.chapter,
-                        )
+                        // Only runs if MacaVerse DB has no custom/server preview (404)
+                        ChapterPreviewGenerator.getCached(itemContext, item.chapter.id)
+                            ?: ChapterPreviewGenerator.generatePreviewUrl(
+                                context = itemContext,
+                                source = source,
+                                chapter = item.chapter,
+                            )
                     },
                     date = relativeDateText(item.chapter.dateUpload),
                     readProgress = item.chapter.lastPageRead
