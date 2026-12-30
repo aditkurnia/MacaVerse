@@ -25,7 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -114,10 +114,12 @@ import mihon.presentation.core.util.collectAsLazyPagingItems
 import tachiyomi.core.common.Constants
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.source.model.Source as DomainSource
+import tachiyomi.domain.updates.model.UpdatesWithRelations
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.source.local.LocalSource
 
 private const val NO_EXTENSION_ID = -9999L
+private val CHAPTER_NUM_REGEX = Regex("""(\d+(?:\.\d+)?)""")
 
 data object BerandaTab : Tab {
 
@@ -141,6 +143,16 @@ data object BerandaTab : Tab {
         val sourcesViewModel = metroViewModel<SourcesViewModel>()
         val sourcesState by sourcesViewModel.state.collectAsState()
 
+        val updatesViewModel = metroViewModel<UpdatesViewModel>()
+        val updatesState by updatesViewModel.state.collectAsState()
+
+        val recentUpdates = remember(updatesState.items) {
+            updatesState.items
+                .map { it.update }
+                .distinctBy { it.mangaId }
+                .take(20)
+        }
+
         val availableSources = remember(sourcesState.items) {
             sourcesState.items
                 .filterIsInstance<SourceUiModel.Item>()
@@ -159,7 +171,6 @@ data object BerandaTab : Tab {
 
         var banners by remember { mutableStateOf<List<BerandaBannerDto>>(emptyList()) }
         var announcements by remember { mutableStateOf<List<MacaVerseAnnouncementDto>>(emptyList()) }
-        var popularStrip by remember { mutableStateOf<List<MacaVerseComicDto>>(emptyList()) }
         var currentUser by remember { mutableStateOf<VpsUser?>(null) }
 
         LaunchedEffect(Unit) {
@@ -167,7 +178,6 @@ data object BerandaTab : Tab {
             currentUser = ChapterCommentFetcher.fetchCurrentUser(client)
             banners = BerandaBannerFetcher.fetch(context)
             announcements = MacaVerseApi.fetchAnnouncements(context)
-            popularStrip = MacaVerseApi.fetchComics(context, sort = "popular", page = 1).take(12)
         }
 
         val isNoExtension = selectedSourceId == NO_EXTENSION_ID ||
@@ -236,17 +246,11 @@ data object BerandaTab : Tab {
                         AnnouncementCard(announcement = topAnnouncement)
                     }
 
-                    // Populer Hari Ini Carousel
-                    if (popularStrip.isNotEmpty()) {
-                        PopularTodayCarousel(
-                            comics = popularStrip,
-                            onComicClick = { comic ->
-                                context.startActivity(
-                                    WebViewActivity.newIntent(context, comic.detailUrl, title = comic.title),
-                                )
-                            },
-                        )
-                    }
+                    // Update Favorite Carousel (dari library favorit user)
+                    UpdatesFavoriteCarousel(
+                        updates = recentUpdates,
+                        onMangaClick = { mangaId -> navigator.push(MangaScreen(mangaId)) },
+                    )
                 }
 
                 // Sort Pills: Terbaru | Populer | Project
@@ -788,9 +792,9 @@ private fun AnnouncementCard(announcement: MacaVerseAnnouncementDto) {
 }
 
 @Composable
-private fun PopularTodayCarousel(
-    comics: List<MacaVerseComicDto>,
-    onComicClick: (MacaVerseComicDto) -> Unit,
+private fun UpdatesFavoriteCarousel(
+    updates: List<UpdatesWithRelations>,
+    onMangaClick: (Long) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -798,98 +802,88 @@ private fun PopularTodayCarousel(
             .padding(top = 10.dp, bottom = 4.dp),
     ) {
         Text(
-            text = "Populer Hari Ini",
+            text = "Update Favorite",
             color = MacaVerseColors.TextPrimary,
             fontSize = 16.sp,
             fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            itemsIndexed(comics, key = { idx, c -> "${c.primarySource}:${c.primaryId}:$idx" }) { index, comic ->
-                Surface(
-                    color = MacaVerseColors.Card,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MacaVerseColors.BorderSubtle),
-                    modifier = Modifier
-                        .width(132.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onComicClick(comic) },
-                ) {
-                    Column {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(3f / 4f)
-                                .background(MacaVerseColors.CardElevated),
-                        ) {
-                            AsyncImage(
-                                model = comic.coverUrl,
-                                contentDescription = comic.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+        if (updates.isEmpty()) {
+            Text(
+                text = "Belum ada update komik favorit",
+                color = MacaVerseColors.TextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(
+                    items = updates,
+                    key = { it.mangaId },
+                ) { item ->
+                    val chNum = CHAPTER_NUM_REGEX.find(item.chapterName)?.groupValues?.getOrNull(1)
+                        ?: item.chapterName
+                    Surface(
+                        color = MacaVerseColors.Card,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MacaVerseColors.BorderSubtle),
+                        modifier = Modifier
+                            .width(120.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onMangaClick(item.mangaId) },
+                    ) {
+                        Column {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
-                                    .align(Alignment.BottomCenter)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
-                                        ),
-                                    ),
-                            )
-                            Surface(
-                                color = MacaVerseColors.Emerald,
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier
-                                    .padding(6.dp)
-                                    .align(Alignment.TopStart),
+                                    .aspectRatio(3f / 4f)
+                                    .background(MacaVerseColors.CardElevated),
                             ) {
-                                Text(
-                                    text = "#${index + 1}",
-                                    color = MacaVerseColors.Header,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                AsyncImage(
+                                    model = item.coverData,
+                                    contentDescription = item.mangaTitle,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .align(Alignment.BottomCenter)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
+                                            ),
+                                        ),
+                                )
+                                Surface(
+                                    color = MacaVerseColors.Emerald,
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier
+                                        .padding(6.dp)
+                                        .align(Alignment.TopStart),
+                                ) {
+                                    Text(
+                                        text = "cp. $chNum",
+                                        color = MacaVerseColors.Header,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
                             }
-                        }
-                        Column(
-                            modifier = Modifier.padding(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
                             Text(
-                                text = comic.title,
+                                text = item.mangaTitle,
                                 color = MacaVerseColors.TextPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(8.dp),
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = comic.latestChapter ?: "Terbaru",
-                                    color = MacaVerseColors.EmeraldLight,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                val rel = formatRelativeTimeId(comic.updatedAt)
-                                if (rel.isNotBlank()) {
-                                    Text(
-                                        text = rel,
-                                        color = MacaVerseColors.TextSecondary,
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
                         }
                     }
                 }
