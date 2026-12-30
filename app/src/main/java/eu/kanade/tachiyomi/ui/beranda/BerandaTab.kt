@@ -1,104 +1,123 @@
 package eu.kanade.tachiyomi.ui.beranda
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.TabOptions
+import coil3.compose.AsyncImage
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.BrowseSourceContent
 import eu.kanade.presentation.browse.SourceUiModel
 import eu.kanade.presentation.browse.components.RemoveMangaDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
-import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.DropdownMenu
-import eu.kanade.presentation.components.RadioMenuItem
-import eu.kanade.presentation.components.SearchToolbar
-import eu.kanade.presentation.library.components.MangaCompactGridItem
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
-import eu.kanade.tachiyomi.source.ConfigurableSource
-import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseAnnouncementDto
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseApi
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseComicDto
+import eu.kanade.tachiyomi.data.macaverse.formatRelativeTimeId
 import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.ui.browse.extension.details.SourcePreferencesScreen
 import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import eu.kanade.tachiyomi.ui.browse.source.browse.SourceFilterDialog
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.more.ExtensionTerminalScreen
+import eu.kanade.tachiyomi.ui.reader.comments.ChapterCommentFetcher
+import eu.kanade.tachiyomi.ui.reader.comments.VpsUser
 import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
+import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredroundedfilled.ViewList
 import mihon.icons.materialsymbols.rounded.FilterList
-import mihon.icons.materialsymbols.rounded.Verified
-import mihon.icons.materialsymbols.roundedfilled.Favorite
-import mihon.icons.materialsymbols.roundedfilled.ViewCompact
-import mihon.icons.materialsymbols.roundedfilled.ViewModule
+import mihon.icons.materialsymbols.rounded.Search
 import mihon.presentation.core.util.collectAsLazyPagingItems
 import tachiyomi.core.common.Constants
 import tachiyomi.domain.library.model.LibraryDisplayMode
-import tachiyomi.domain.updates.model.UpdatesWithRelations
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.Badge
+import tachiyomi.domain.source.model.Source as DomainSource
 import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.components.material.padding
-import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
-import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.LocalSource
 
-private val CHAPTER_NUM_REGEX = Regex("""(\d+(?:\.\d+)?)""")
+private const val NO_EXTENSION_ID = -9999L
 
 data object BerandaTab : Tab {
 
@@ -107,7 +126,7 @@ data object BerandaTab : Tab {
         get() {
             return TabOptions(
                 index = 0u,
-                title = "Beranda",
+                title = "Home",
                 icon = painterResource(R.drawable.ic_beranda),
             )
         }
@@ -115,160 +134,413 @@ data object BerandaTab : Tab {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
+        val uriHandler = LocalUriHandler.current
+        val scope = rememberCoroutineScope()
+
         val sourcesViewModel = metroViewModel<SourcesViewModel>()
         val sourcesState by sourcesViewModel.state.collectAsState()
-
-        val updatesViewModel = metroViewModel<UpdatesViewModel>()
-        val updatesState by updatesViewModel.state.collectAsState()
 
         val availableSources = remember(sourcesState.items) {
             sourcesState.items
                 .filterIsInstance<SourceUiModel.Item>()
                 .map { it.source }
-                .distinctBy { it.id }
                 .filter { it.id != LocalSource.ID }
+                .distinctBy { it.id }
         }
 
-        if (sourcesState.isLoading) {
-            LoadingScreen()
-            return
-        }
-
-        if (availableSources.isEmpty()) {
-            EmptyScreen(message = "Belum ada sumber komik aktif.\nAktifkan ekstensi di tab Jelajahi.")
-            return
-        }
-
-        var selectedSourceId by rememberSaveable { mutableLongStateOf(availableSources.first().id) }
-        val validSourceId = availableSources.firstOrNull { it.id == selectedSourceId }?.id
-            ?: availableSources.first().id
-        if (validSourceId != selectedSourceId) {
-            selectedSourceId = validSourceId
-        }
-
-        val viewModel = assistedMetroViewModel<BrowseSourceViewModel, BrowseSourceViewModel.Factory>(
-            key = "beranda_source_$validSourceId",
-        ) {
-            create(sourceId = validSourceId, listingQuery = null)
-        }
-        val state by viewModel.state.collectAsState()
-        val source = state.source
-        if (source == null) {
-            LoadingScreen()
-            return
-        }
-
-        val context = LocalContext.current
-        val scope = rememberCoroutineScope()
-        val haptic = LocalHapticFeedback.current
-        val uriHandler = LocalUriHandler.current
-        val snackbarHostState = remember { SnackbarHostState() }
+        // Default to "No Ekstensi (MacaVerse)" so Home always works immediately, even without extensions
+        var selectedSourceId by rememberSaveable { mutableLongStateOf(NO_EXTENSION_ID) }
+        var pendingSourceId by rememberSaveable { mutableLongStateOf(selectedSourceId) }
+        var activeTab by rememberSaveable { mutableStateOf("latest") } // latest | popular | project
+        var searchOpen by rememberSaveable { mutableStateOf(false) }
+        var searchQuery by rememberSaveable { mutableStateOf("") }
+        var appliedQuery by rememberSaveable { mutableStateOf("") }
 
         var banners by remember { mutableStateOf<List<BerandaBannerDto>>(emptyList()) }
+        var announcements by remember { mutableStateOf<List<MacaVerseAnnouncementDto>>(emptyList()) }
+        var popularStrip by remember { mutableStateOf<List<MacaVerseComicDto>>(emptyList()) }
+        var currentUser by remember { mutableStateOf<VpsUser?>(null) }
+
         LaunchedEffect(Unit) {
+            val client = context.applicationContext.appGraph.networkHelper.client
+            currentUser = ChapterCommentFetcher.fetchCurrentUser(client)
             banners = BerandaBannerFetcher.fetch(context)
+            announcements = MacaVerseApi.fetchAnnouncements(context)
+            popularStrip = MacaVerseApi.fetchComics(context, sort = "popular", page = 1).take(12)
         }
 
-        val onWebViewClick = f@{
-            val httpSource = source as? HttpSource ?: return@f
-            navigator.push(
-                WebViewScreen(
-                    url = httpSource.getHomeUrl(),
-                    initialTitle = httpSource.name,
-                    sourceId = httpSource.id,
-                ),
-            )
+        val isNoExtension = selectedSourceId == NO_EXTENSION_ID ||
+            availableSources.none { it.id == selectedSourceId }
+
+        val topHeader: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MacaVerseColors.Header),
+            ) {
+                MacaVerseHeaderBar(
+                    currentUser = currentUser,
+                    searchOpen = searchOpen,
+                    searchQuery = searchQuery,
+                    onToggleSearch = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) {
+                            searchQuery = ""
+                            appliedQuery = ""
+                        }
+                    },
+                    onSearchQueryChange = { searchQuery = it },
+                    onSearchSubmit = { appliedQuery = searchQuery.trim() },
+                    onLoginClick = {
+                        context.startActivity(
+                            WebViewActivity.newIntent(
+                                context,
+                                MacaVerseApi.LOGIN_URL,
+                                title = "Login MacaVerse",
+                                autoCloseOnLogin = true,
+                            ),
+                        )
+                    },
+                )
+                HorizontalDivider(color = MacaVerseColors.Border)
+            }
         }
 
-        val recentUpdates = remember(updatesState.items) {
-            updatesState.items
-                .map { it.update }
-                .distinctBy { it.mangaId }
-                .take(20)
-        }
-
-        Scaffold(
-            topBar = {
-                Column(
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.surface)
-                        .pointerInput(Unit) {},
-                ) {
-                    BerandaToolbar(
-                        searchQuery = state.toolbarQuery,
-                        onSearchQueryChange = viewModel::setToolbarQuery,
-                        currentSource = source,
-                        displayMode = viewModel.displayMode,
-                        onDisplayModeChange = { viewModel.displayMode = it },
-                        onWebViewClick = onWebViewClick,
-                        onSettingsClick = { navigator.push(SourcePreferencesScreen(validSourceId)) },
-                        onSearch = viewModel::search,
+        val homeSectionsHeader: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MacaVerseColors.Background),
+            ) {
+                if (appliedQuery.isBlank()) {
+                    // Hero Banner Carousel (3:1)
+                    BerandaBannerCarousel(
+                        banners = banners,
+                        onBannerClick = { banner ->
+                            val link = banner.linkUrl?.trim().orEmpty()
+                            when {
+                                link.startsWith("http://") || link.startsWith("https://") -> {
+                                    uriHandler.openUri(link)
+                                }
+                                link.startsWith("/") && link != "/" -> {
+                                    uriHandler.openUri("${MacaVerseApi.BASE_URL}$link")
+                                }
+                            }
+                        },
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = MaterialTheme.padding.small),
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                    ) {
-                        FilterChip(
-                            selected = state.listing == Listing.Popular,
-                            onClick = {
-                                viewModel.resetFilters()
-                                viewModel.setListing(Listing.Popular)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = MaterialSymbols.RoundedFilled.Favorite,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                )
-                            },
-                            label = { Text(text = "Populer") },
-                        )
-                        if (source.supportsLatest) {
-                            FilterChip(
-                                selected = state.listing == Listing.Latest,
-                                onClick = {
-                                    viewModel.resetFilters()
-                                    viewModel.setListing(Listing.Latest)
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = MaterialSymbols.Rounded.Verified,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                    )
-                                },
-                                label = { Text(text = "Terbaru") },
-                            )
-                        }
-                        if (state.filters.isNotEmpty()) {
-                            FilterChip(
-                                selected = state.listing is Listing.Search,
-                                onClick = viewModel::openFilterSheet,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = MaterialSymbols.Rounded.FilterList,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                    )
-                                },
-                                label = { Text(text = "Filter") },
-                            )
-                        }
+                    // Pengumuman (from website DB)
+                    val topAnnouncement = announcements.firstOrNull()
+                    if (topAnnouncement != null) {
+                        AnnouncementCard(announcement = topAnnouncement)
                     }
 
-                    HorizontalDivider()
+                    // Populer Hari Ini Carousel
+                    if (popularStrip.isNotEmpty()) {
+                        PopularTodayCarousel(
+                            comics = popularStrip,
+                            onComicClick = { comic ->
+                                context.startActivity(
+                                    WebViewActivity.newIntent(context, comic.detailUrl, title = comic.title),
+                                )
+                            },
+                        )
+                    }
                 }
-            },
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        ) { paddingValues ->
+
+                // Sort Pills: Terbaru | Populer | Project
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SortPill(
+                        label = "Terbaru",
+                        selected = activeTab == "latest",
+                        onClick = { activeTab = "latest" },
+                    )
+                    SortPill(
+                        label = "Populer",
+                        selected = activeTab == "popular",
+                        onClick = { activeTab = "popular" },
+                    )
+                    SortPill(
+                        label = "Project",
+                        selected = activeTab == "project",
+                        onClick = { activeTab = "project" },
+                    )
+                }
+
+                // Filter Row: [Filter icon] [Ekstensi Dropdown + No Ekstensi] [Terapkan]
+                ExtensionFilterRow(
+                    availableSources = availableSources,
+                    pendingSourceId = pendingSourceId,
+                    onPendingSourceChange = { pendingSourceId = it },
+                    onApply = { selectedSourceId = pendingSourceId },
+                    onOpenTerminal = { navigator.push(ExtensionTerminalScreen(openExtensionsTab = true)) },
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+        }
+
+        if (isNoExtension) {
+            NoExtensionHomeBody(
+                topHeader = topHeader,
+                sectionsHeader = homeSectionsHeader,
+                activeTab = activeTab,
+                query = appliedQuery,
+                onComicClick = { comic ->
+                    context.startActivity(
+                        WebViewActivity.newIntent(context, comic.detailUrl, title = comic.title),
+                    )
+                },
+            )
+        } else {
+            ExtensionHomeBody(
+                sourceId = selectedSourceId,
+                topHeader = topHeader,
+                sectionsHeader = homeSectionsHeader,
+                activeTab = activeTab,
+                query = appliedQuery,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoExtensionHomeBody(
+    topHeader: @Composable () -> Unit,
+    sectionsHeader: @Composable () -> Unit,
+    activeTab: String,
+    query: String,
+    onComicClick: (MacaVerseComicDto) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
+
+    var comics by remember { mutableStateOf<List<MacaVerseComicDto>>(emptyList()) }
+    var page by remember { mutableIntStateOf(1) }
+    var isLoading by remember { mutableStateOf(true) }
+    var isLoadingMore by remember { mutableStateOf(false) }
+    var endReached by remember { mutableStateOf(false) }
+
+    fun loadPage(reset: Boolean) {
+        scope.launch {
+            if (reset) {
+                isLoading = true
+                page = 1
+                endReached = false
+            } else {
+                if (isLoadingMore || endReached) return@launch
+                isLoadingMore = true
+            }
+            val targetPage = if (reset) 1 else page + 1
+            val sortParam = if (activeTab == "popular") "popular" else "latest"
+            val onlyProject = activeTab == "project"
+            val fetched = MacaVerseApi.fetchComics(
+                context = context,
+                sort = sortParam,
+                onlyProject = onlyProject,
+                query = query,
+                page = targetPage,
+            )
+            if (reset) {
+                comics = fetched
+                isLoading = false
+            } else {
+                val existing = comics.map { "${it.primarySource}:${it.primaryId}" }.toSet()
+                val uniqueNew = fetched.filter { "${it.primarySource}:${it.primaryId}" !in existing }
+                comics = comics + uniqueNew
+                page = targetPage
+                isLoadingMore = false
+                if (uniqueNew.isEmpty()) endReached = true
+            }
+            if (fetched.isEmpty()) {
+                endReached = true
+            }
+        }
+    }
+
+    LaunchedEffect(activeTab, query) {
+        loadPage(reset = true)
+    }
+
+    // Infinite scroll trigger (loads next page automatically — NO "Selanjutnya" button)
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = gridState.layoutInfo.totalItemsCount
+            total > 0 && lastVisible >= total - 4
+        }
+    }
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore && !isLoading && !isLoadingMore && !endReached) {
+            loadPage(reset = false)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MacaVerseColors.Background),
+    ) {
+        topHeader()
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "sections_header") {
+                sectionsHeader()
+            }
+
+            if (isLoading) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = MacaVerseColors.Emerald)
+                    }
+                }
+            } else if (comics.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Tidak ada komik ditemukan.",
+                            color = MacaVerseColors.TextSecondary,
+                        )
+                    }
+                }
+            } else {
+                items(
+                    items = comics,
+                    key = { "${it.primarySource}:${it.primaryId}:${it.normalizedKey}" },
+                ) { comic ->
+                    MacaVerseComicGridCard(
+                        comic = comic,
+                        onClick = { onComicClick(comic) },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+            }
+
+            if (isLoadingMore) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "loading_more") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            color = MacaVerseColors.Emerald,
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtensionHomeBody(
+    sourceId: Long,
+    topHeader: @Composable () -> Unit,
+    sectionsHeader: @Composable () -> Unit,
+    activeTab: String,
+    query: String,
+) {
+    val navigator = LocalNavigator.currentOrThrow
+    val haptic = LocalHapticFeedback.current
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val viewModel = assistedMetroViewModel<BrowseSourceViewModel, BrowseSourceViewModel.Factory>(
+        key = "beranda_source_$sourceId",
+    ) {
+        create(sourceId = sourceId, listingQuery = null)
+    }
+    val state by viewModel.state.collectAsState()
+    val source = state.source
+
+    LaunchedEffect(activeTab, source) {
+        if (source == null) return@LaunchedEffect
+        when (activeTab) {
+            "popular" -> {
+                viewModel.resetFilters()
+                viewModel.setListing(Listing.Popular)
+            }
+            "latest", "project" -> {
+                viewModel.resetFilters()
+                if (source.supportsLatest) {
+                    viewModel.setListing(Listing.Latest)
+                } else {
+                    viewModel.setListing(Listing.Popular)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(query, source) {
+        if (source == null) return@LaunchedEffect
+        if (query.isNotBlank()) {
+            viewModel.setToolbarQuery(query)
+            viewModel.search(query)
+        } else {
+            viewModel.setToolbarQuery(null)
+            viewModel.setListing(if (activeTab == "popular") Listing.Popular else Listing.Latest)
+        }
+    }
+
+    Scaffold(
+        containerColor = MacaVerseColors.Background,
+        topBar = { topHeader() },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { paddingValues ->
+        if (source == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = MacaVerseColors.Emerald)
+            }
+        } else {
+            val onWebViewClick = f@{
+                val httpSource = source as? HttpSource ?: return@f
+                navigator.push(
+                    WebViewScreen(
+                        url = httpSource.getHomeUrl(),
+                        initialTitle = httpSource.name,
+                        sourceId = httpSource.id,
+                    ),
+                )
+            }
             BrowseSourceContent(
                 source = source,
                 mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems(),
                 columns = viewModel.getColumnsPreference(LocalConfiguration.current.orientation),
-                displayMode = viewModel.displayMode,
+                displayMode = LibraryDisplayMode.ComfortableGrid,
                 snackbarHostState = snackbarHostState,
                 contentPadding = paddingValues,
                 onWebViewClick = onWebViewClick,
@@ -288,61 +560,33 @@ data object BerandaTab : Tab {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                 },
-                header = if (state.toolbarQuery.isNullOrEmpty()) {
-                    {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            BerandaBannerCarousel(
-                                banners = banners,
-                                onBannerClick = { banner ->
-                                    val link = banner.linkUrl?.trim().orEmpty()
-                                    when {
-                                        link.startsWith("http://") || link.startsWith("https://") -> {
-                                            uriHandler.openUri(link)
-                                        }
-                                        link.startsWith("/") && link != "/" -> {
-                                            uriHandler.openUri("https://macaverse.my.id$link")
-                                        }
-                                    }
-                                },
-                            )
-                            UpdatesFavoriteCarousel(
-                                updates = recentUpdates,
-                                onMangaClick = { mangaId -> navigator.push(MangaScreen(mangaId)) },
-                            )
-                            EkstensiSelectorRow(
-                                currentSource = source,
-                                availableSources = availableSources,
-                                onSelectSource = { selectedSourceId = it.id },
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
+                header = sectionsHeader,
             )
         }
+    }
 
-        val onDismissRequest = { viewModel.setDialog(null) }
-        when (val dialog = state.dialog) {
-            is BrowseSourceViewModel.Dialog.Filter -> {
-                SourceFilterDialog(
-                    onDismissRequest = onDismissRequest,
-                    filters = state.filters,
-                    onReset = viewModel::resetFilters,
-                    onFilter = { viewModel.search(filters = state.filters) },
-                    onUpdate = viewModel::setFilters,
-                )
-            }
-            is BrowseSourceViewModel.Dialog.AddDuplicateManga -> {
-                DuplicateMangaDialog(
-                    duplicates = dialog.duplicates,
-                    onDismissRequest = onDismissRequest,
-                    onConfirm = { viewModel.addFavorite(dialog.manga) },
-                    onOpenManga = { navigator.push(MangaScreen(it.id)) },
-                    onMigrate = { viewModel.setDialog(BrowseSourceViewModel.Dialog.Migrate(dialog.manga, it)) },
-                )
-            }
-            is BrowseSourceViewModel.Dialog.Migrate -> {
+    val onDismissRequest = { viewModel.setDialog(null) }
+    when (val dialog = state.dialog) {
+        is BrowseSourceViewModel.Dialog.Filter -> {
+            SourceFilterDialog(
+                onDismissRequest = onDismissRequest,
+                filters = state.filters,
+                onReset = viewModel::resetFilters,
+                onFilter = { viewModel.search(filters = state.filters) },
+                onUpdate = viewModel::setFilters,
+            )
+        }
+        is BrowseSourceViewModel.Dialog.AddDuplicateManga -> {
+            DuplicateMangaDialog(
+                duplicates = dialog.duplicates,
+                onDismissRequest = onDismissRequest,
+                onConfirm = { viewModel.addFavorite(dialog.manga) },
+                onOpenManga = { navigator.push(MangaScreen(it.id)) },
+                onMigrate = { viewModel.setDialog(BrowseSourceViewModel.Dialog.Migrate(dialog.manga, it)) },
+            )
+        }
+        is BrowseSourceViewModel.Dialog.Migrate -> {
+            with(BerandaTab) {
                 MigrateMangaDialog(
                     current = dialog.current,
                     target = dialog.target,
@@ -350,210 +594,551 @@ data object BerandaTab : Tab {
                     onDismissRequest = onDismissRequest,
                 )
             }
-            is BrowseSourceViewModel.Dialog.RemoveManga -> {
-                RemoveMangaDialog(
-                    onDismissRequest = onDismissRequest,
-                    onConfirm = { viewModel.changeMangaFavorite(dialog.manga) },
-                    mangaToRemove = dialog.manga,
-                )
-            }
-            is BrowseSourceViewModel.Dialog.ChangeMangaCategory -> {
-                ChangeCategoryDialog(
-                    initialSelection = dialog.initialSelection,
-                    onDismissRequest = onDismissRequest,
-                    onEditCategories = { navigator.push(CategoryScreen()) },
-                    onConfirm = { include, _ ->
-                        viewModel.changeMangaFavorite(dialog.manga)
-                        viewModel.moveMangaToCategories(dialog.manga, include)
-                    },
-                )
-            }
-            null -> {}
         }
-
+        is BrowseSourceViewModel.Dialog.RemoveManga -> {
+            RemoveMangaDialog(
+                onDismissRequest = onDismissRequest,
+                onConfirm = { viewModel.changeMangaFavorite(dialog.manga) },
+                mangaToRemove = dialog.manga,
+            )
+        }
+        is BrowseSourceViewModel.Dialog.ChangeMangaCategory -> {
+            ChangeCategoryDialog(
+                initialSelection = dialog.initialSelection,
+                onDismissRequest = onDismissRequest,
+                onEditCategories = { navigator.push(CategoryScreen()) },
+                onConfirm = { include, _ ->
+                    viewModel.changeMangaFavorite(dialog.manga)
+                    viewModel.moveMangaToCategories(dialog.manga, include)
+                },
+            )
+        }
+        null -> {}
     }
 }
 
 @Composable
-private fun BerandaToolbar(
-    searchQuery: String?,
-    onSearchQueryChange: (String?) -> Unit,
-    currentSource: Source,
-    displayMode: LibraryDisplayMode,
-    onDisplayModeChange: (LibraryDisplayMode) -> Unit,
-    onWebViewClick: () -> Unit,
-    onSettingsClick: () -> Unit,
-    onSearch: (String) -> Unit,
-) {
-    var selectingDisplayMode by remember { mutableStateOf(false) }
-
-    SearchToolbar(
-        titleContent = {
-            Text(
-                text = "MacaVerse",
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        searchQuery = searchQuery,
-        onChangeSearchQuery = onSearchQueryChange,
-        onSearch = onSearch,
-        onClickCloseSearch = { onSearchQueryChange(null) },
-        actions = {
-            AppBarActions(
-                actions = buildList {
-                    add(
-                        AppBar.Action(
-                            title = stringResource(MR.strings.action_display_mode),
-                            icon = when (displayMode) {
-                                LibraryDisplayMode.List -> MaterialSymbols.AutoMirroredRoundedFilled.ViewList
-                                LibraryDisplayMode.ComfortableGrid -> MaterialSymbols.RoundedFilled.ViewModule
-                                LibraryDisplayMode.CompactGrid,
-                                LibraryDisplayMode.CoverOnlyGrid,
-                                -> MaterialSymbols.RoundedFilled.ViewCompact
-                            },
-                            onClick = { selectingDisplayMode = true },
-                        ),
-                    )
-                    if (currentSource is HttpSource) {
-                        add(
-                            AppBar.OverflowAction(
-                                title = stringResource(MR.strings.action_open_in_web_view),
-                                onClick = onWebViewClick,
-                            ),
-                        )
-                    }
-                    if (currentSource is ConfigurableSource) {
-                        add(
-                            AppBar.OverflowAction(
-                                title = stringResource(MR.strings.action_settings),
-                                onClick = onSettingsClick,
-                            ),
-                        )
-                    }
-                },
-            )
-            DropdownMenu(
-                expanded = selectingDisplayMode,
-                onDismissRequest = { selectingDisplayMode = false },
-            ) {
-                RadioMenuItem(
-                    text = { Text(text = stringResource(MR.strings.action_display_comfortable_grid)) },
-                    isChecked = displayMode == LibraryDisplayMode.ComfortableGrid,
-                    onClick = {
-                        selectingDisplayMode = false
-                        onDisplayModeChange(LibraryDisplayMode.ComfortableGrid)
-                    },
-                )
-                RadioMenuItem(
-                    text = { Text(text = stringResource(MR.strings.action_display_grid)) },
-                    isChecked = displayMode == LibraryDisplayMode.CompactGrid,
-                    onClick = {
-                        selectingDisplayMode = false
-                        onDisplayModeChange(LibraryDisplayMode.CompactGrid)
-                    },
-                )
-                RadioMenuItem(
-                    text = { Text(text = stringResource(MR.strings.action_display_list)) },
-                    isChecked = displayMode == LibraryDisplayMode.List,
-                    onClick = {
-                        selectingDisplayMode = false
-                        onDisplayModeChange(LibraryDisplayMode.List)
-                    },
-                )
-            }
-        },
-    )
-}
-
-@Composable
-private fun UpdatesFavoriteCarousel(
-    updates: List<UpdatesWithRelations>,
-    onMangaClick: (Long) -> Unit,
+private fun MacaVerseHeaderBar(
+    currentUser: VpsUser?,
+    searchOpen: Boolean,
+    searchQuery: String,
+    onToggleSearch: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchSubmit: () -> Unit,
+    onLoginClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_mihon),
+                contentDescription = "MacaVerse",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp)),
+            )
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = MacaVerseColors.TextPrimary)) { append("Maca") }
+                    withStyle(SpanStyle(color = MacaVerseColors.EmeraldLight)) { append("Verse") }
+                },
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 20.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                color = Color(0x0DFFFFFF),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MacaVerseColors.Border),
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onToggleSearch),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Search,
+                        contentDescription = "Cari komik",
+                        tint = MacaVerseColors.TextPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            if (currentUser != null) {
+                AsyncImage(
+                    model = currentUser.avatarUrl,
+                    contentDescription = currentUser.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MacaVerseColors.EmeraldTint),
+                )
+            } else {
+                Surface(
+                    color = MacaVerseColors.EmeraldTint,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onLoginClick),
+                ) {
+                    Text(
+                        text = "Masuk",
+                        color = MacaVerseColors.EmeraldText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+
+        if (searchOpen) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = { Text("Cari judul komik...", color = MacaVerseColors.TextMuted, fontSize = 13.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    color = MacaVerseColors.Emerald,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onSearchSubmit),
+                ) {
+                    Text(
+                        text = "Cari",
+                        color = MacaVerseColors.Header,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnnouncementCard(announcement: MacaVerseAnnouncementDto) {
+    Surface(
+        color = MacaVerseColors.Card,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    color = MacaVerseColors.EmeraldTint,
+                    shape = RoundedCornerShape(6.dp),
+                ) {
+                    Text(
+                        text = announcement.badge.ifBlank { "Pengumuman" },
+                        color = MacaVerseColors.EmeraldText,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Text(
+                    text = announcement.title,
+                    color = MacaVerseColors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = announcement.content,
+                color = MacaVerseColors.TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PopularTodayCarousel(
+    comics: List<MacaVerseComicDto>,
+    onComicClick: (MacaVerseComicDto) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp, bottom = 4.dp),
     ) {
         Text(
-            text = "Update Favorite",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            text = "Populer Hari Ini",
+            color = MacaVerseColors.TextPrimary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
-        if (updates.isEmpty()) {
-            Text(
-                text = "Belum ada update komik favorit",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-            )
-        } else {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 4.dp),
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            itemsIndexed(comics, key = { idx, c -> "${c.primarySource}:${c.primaryId}:$idx" }) { index, comic ->
+                Surface(
+                    color = MacaVerseColors.Card,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MacaVerseColors.BorderSubtle),
+                    modifier = Modifier
+                        .width(132.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onComicClick(comic) },
+                ) {
+                    Column {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(3f / 4f)
+                                .background(MacaVerseColors.CardElevated),
+                        ) {
+                            AsyncImage(
+                                model = comic.coverUrl,
+                                contentDescription = comic.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .align(Alignment.BottomCenter)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
+                                        ),
+                                    ),
+                            )
+                            Surface(
+                                color = MacaVerseColors.Emerald,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier
+                                    .padding(6.dp)
+                                    .align(Alignment.TopStart),
+                            ) {
+                                Text(
+                                    text = "#${index + 1}",
+                                    color = MacaVerseColors.Header,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = comic.title,
+                                color = MacaVerseColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = comic.latestChapter ?: "Terbaru",
+                                    color = MacaVerseColors.EmeraldLight,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                val rel = formatRelativeTimeId(comic.updatedAt)
+                                if (rel.isNotBlank()) {
+                                    Text(
+                                        text = rel,
+                                        color = MacaVerseColors.TextSecondary,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SortPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MacaVerseColors.Emerald else MacaVerseColors.Card,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MacaVerseColors.Emerald else MacaVerseColors.Border,
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) MacaVerseColors.Header else MacaVerseColors.TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun ExtensionFilterRow(
+    availableSources: List<DomainSource>,
+    pendingSourceId: Long,
+    onPendingSourceChange: (Long) -> Unit,
+    onApply: () -> Unit,
+    onOpenTerminal: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    val selectedLabel = if (pendingSourceId == NO_EXTENSION_ID) {
+        "No Ekstensi (MacaVerse)"
+    } else {
+        availableSources.firstOrNull { it.id == pendingSourceId }?.name ?: "No Ekstensi (MacaVerse)"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = MaterialSymbols.Rounded.FilterList,
+            contentDescription = "Filter",
+            tint = MacaVerseColors.EmeraldLight,
+            modifier = Modifier.size(20.dp),
+        )
+
+        Box(modifier = Modifier.weight(1f)) {
+            Surface(
+                color = MacaVerseColors.Card,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MacaVerseColors.Border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { expanded = true },
             ) {
-                items(
-                    items = updates,
-                    key = { it.mangaId },
-                ) { item ->
-                    val chNum = CHAPTER_NUM_REGEX.find(item.chapterName)?.groupValues?.getOrNull(1)
-                        ?: item.chapterName
-                    Box(modifier = Modifier.width(96.dp)) {
-                        MangaCompactGridItem(
-                            coverData = item.coverData,
-                            title = item.mangaTitle,
-                            coverBadgeStart = {
-                                Badge(text = "cp. $chNum")
-                            },
-                            onClick = { onMangaClick(item.mangaId) },
-                            onLongClick = { onMangaClick(item.mangaId) },
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = selectedLabel,
+                        color = MacaVerseColors.TextPrimary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "▼",
+                        color = MacaVerseColors.TextSecondary,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "No Ekstensi (MacaVerse)",
+                            fontWeight = FontWeight.Bold,
+                            color = MacaVerseColors.EmeraldLight,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onPendingSourceChange(NO_EXTENSION_ID)
+                    },
+                )
+                HorizontalDivider(color = MacaVerseColors.Border)
+                availableSources.forEach { src ->
+                    DropdownMenuItem(
+                        text = { Text(text = src.name) },
+                        onClick = {
+                            expanded = false
+                            onPendingSourceChange(src.id)
+                        },
+                    )
+                }
+                HorizontalDivider(color = MacaVerseColors.Border)
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "+ Kelola Ekstensi (Terminal)",
+                            color = MacaVerseColors.TextSecondary,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onOpenTerminal()
+                    },
+                )
+            }
+        }
+
+        Surface(
+            color = MacaVerseColors.EmeraldTint,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onApply),
+        ) {
+            Text(
+                text = "Terapkan",
+                color = MacaVerseColors.EmeraldText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MacaVerseComicGridCard(
+    comic: MacaVerseComicDto,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MacaVerseColors.Card,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MacaVerseColors.BorderSubtle),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+                    .background(MacaVerseColors.CardElevated),
+            ) {
+                AsyncImage(
+                    model = comic.coverUrl,
+                    contentDescription = comic.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
+                            ),
+                        ),
+                )
+                if (comic.isProjectMacaVerse) {
+                    Surface(
+                        color = MacaVerseColors.Emerald,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .padding(8.dp)
+                            .align(Alignment.TopStart),
+                    ) {
+                        Text(
+                            text = "Project MacaVerse",
+                            color = MacaVerseColors.Header,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = comic.title,
+                    color = MacaVerseColors.TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = comic.latestChapter ?: "Terbaru",
+                        color = MacaVerseColors.EmeraldLight,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val rel = formatRelativeTimeId(comic.updatedAt)
+                    if (rel.isNotBlank()) {
+                        Text(
+                            text = rel,
+                            color = MacaVerseColors.TextSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
                         )
                     }
                 }
             }
         }
-        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
-    }
-}
-
-@Composable
-private fun EkstensiSelectorRow(
-    currentSource: Source,
-    availableSources: List<tachiyomi.domain.source.model.Source>,
-    onSelectSource: (tachiyomi.domain.source.model.Source) -> Unit,
-) {
-    var selectingSource by remember { mutableStateOf(false) }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-        ) {
-            TextButton(onClick = { selectingSource = true }) {
-                Text(
-                    text = "Ekstensi: ${currentSource.name} ▼",
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            DropdownMenu(
-                expanded = selectingSource,
-                onDismissRequest = { selectingSource = false },
-            ) {
-                availableSources.forEach { item ->
-                    DropdownMenuItem(
-                        text = { Text(text = item.name) },
-                        onClick = {
-                            selectingSource = false
-                            onSelectSource(item)
-                        },
-                    )
-                }
-            }
-        }
-        HorizontalDivider()
     }
 }

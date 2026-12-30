@@ -37,8 +37,8 @@ android {
     defaultConfig {
         applicationId = "com.app.macaverse"
 
-        versionCode = 52
-        versionName = "1.1.2"
+        versionCode = 60
+        versionName = "2.0.0"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")

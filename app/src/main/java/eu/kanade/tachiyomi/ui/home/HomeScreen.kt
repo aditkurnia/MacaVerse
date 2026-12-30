@@ -37,8 +37,10 @@ import eu.kanade.tachiyomi.ui.beranda.BerandaTab
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.history.HistoryTab
+import eu.kanade.tachiyomi.ui.komunitas.KomunitasTab
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.more.ExtensionTerminalScreen
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
@@ -65,9 +67,9 @@ object HomeScreen : Screen() {
 
     private val TABS = listOf(
         BerandaTab,
+        KomunitasTab,
         LibraryTab,
         HistoryTab,
-        BrowseTab,
         MoreTab,
     )
 
@@ -151,10 +153,8 @@ object HomeScreen : Screen() {
                             }
                             Tab.History -> HistoryTab
                             is Tab.Browse -> {
-                                if (it.toExtensions) {
-                                    BrowseTab.showExtension()
-                                }
-                                BrowseTab
+                                navigator.push(ExtensionTerminalScreen(openExtensionsTab = it.toExtensions))
+                                tabNavigator.current
                             }
                             is Tab.More -> MoreTab
                         }

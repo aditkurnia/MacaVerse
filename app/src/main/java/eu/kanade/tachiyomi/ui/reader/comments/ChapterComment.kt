@@ -161,6 +161,29 @@ object ChapterCommentFetcher {
         }
     }
 
+    suspend fun fetchByTargetKey(
+        client: OkHttpClient,
+        targetKey: String,
+    ): CommentsLoadState = withContext(Dispatchers.IO) {
+        runCatching { fetchVpsComments(client, targetKey) }.fold(
+            onSuccess = { (comments, user) ->
+                CommentsLoadState.Success(
+                    comments = comments,
+                    currentUser = user,
+                    targetKey = targetKey,
+                    sourceName = null,
+                    chapterUrl = null,
+                )
+            },
+            onFailure = { err ->
+                CommentsLoadState.Error(
+                    message = err.message ?: "Gagal memuat komentar",
+                    chapterUrl = null,
+                )
+            },
+        )
+    }
+
     suspend fun fetch(
         client: OkHttpClient,
         source: HttpSource?,

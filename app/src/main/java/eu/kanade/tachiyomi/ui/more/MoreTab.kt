@@ -49,7 +49,7 @@ data object MoreTab : Tab {
             val exit = AnimatedImageVector.animatedVectorResource(R.drawable.animated_more_exit)
             return TabOptions(
                 index = 4u,
-                title = stringResource(MR.strings.label_more),
+                title = "Pengaturan",
                 icon = rememberAnimatedVectorPainter(enter, exit, isSelected),
             )
         }
@@ -70,6 +70,7 @@ data object MoreTab : Tab {
             incognitoMode = viewModel.incognitoMode,
             onIncognitoModeChange = { viewModel.incognitoMode = it },
             onClickDownloadQueue = { navigator.push(DownloadQueueScreen) },
+            onClickExtensionTerminal = { navigator.push(ExtensionTerminalScreen()) },
             onClickCategories = { navigator.push(CategoryScreen()) },
             onClickStats = { navigator.push(StatsScreen()) },
             onClickDataAndStorage = { navigator.push(SettingsScreen(SettingsScreen.Destination.DataAndStorage)) },
