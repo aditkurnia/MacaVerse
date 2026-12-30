@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -79,25 +80,16 @@ fun HistoryScreen(
                         .fillMaxWidth()
                         .background(MacaVerseColors.Header)
                         .statusBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_mihon),
-                        contentDescription = "MacaVerse",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(9.dp)),
-                    )
                     Text(
                         text = buildAnnotatedString {
                             withStyle(SpanStyle(color = MacaVerseColors.TextPrimary)) { append("Maca") }
                             withStyle(SpanStyle(color = MacaVerseColors.EmeraldLight)) { append("Verse") }
                         },
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 19.sp,
+                        fontSize = 22.sp,
                     )
                 }
                 HorizontalDivider(color = MacaVerseColors.Border)
@@ -129,13 +121,24 @@ fun HistoryScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onDialogChange(HistoryViewModel.Dialog.DeleteAll) },
                         ) {
-                            Text(
-                                text = "🗑️ Hapus Semua Riwayat",
-                                color = MacaVerseColors.Rose,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
+                            Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_mv_trash),
+                                    contentDescription = "Hapus Semua Riwayat",
+                                    tint = MacaVerseColors.Rose,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = "Hapus Semua Riwayat",
+                                    color = MacaVerseColors.Rose,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }

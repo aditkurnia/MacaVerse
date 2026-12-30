@@ -29,9 +29,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -488,7 +492,30 @@ class ReaderActivity : BaseActivity() {
         val cropBorderPaged by readerPreferences.cropBorders.collectAsState()
         val cropBorderWebtoon by readerPreferences.cropBordersWebtoon.collectAsState()
         val isPagerType = ReadingMode.isPagerType(viewModel.getMangaReadingMode())
+        val isWebtoonMode = !isPagerType
         val cropEnabled = if (isPagerType) cropBorderPaged else cropBorderWebtoon
+
+        var autoScrollOpen by remember { mutableStateOf(false) }
+        var autoScrollPlaying by remember { mutableStateOf(false) }
+        var autoScrollSpeed by remember { mutableIntStateOf(3) }
+
+        LaunchedEffect(isWebtoonMode) {
+            if (!isWebtoonMode && autoScrollOpen) {
+                autoScrollPlaying = false
+                autoScrollOpen = false
+            }
+        }
+
+        LaunchedEffect(autoScrollOpen, autoScrollPlaying, autoScrollSpeed, state.viewer, state.dialog) {
+            if (!autoScrollOpen || !autoScrollPlaying || state.dialog != null) return@LaunchedEffect
+            val webtoonViewer = state.viewer as? eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
+                ?: return@LaunchedEffect
+            while (true) {
+                kotlinx.coroutines.delay(16L)
+                val stepPx = maxOf(1, (autoScrollSpeed * 1.5f).toInt())
+                webtoonViewer.recycler.scrollBy(0, stepPx)
+            }
+        }
 
         val verticalNavigatorModes by readerPreferences.verticalNavigator.collectAsState()
         val verticalNavigator = verticalNavigatorModes.contains(
@@ -554,6 +581,25 @@ class ReaderActivity : BaseActivity() {
             },
             onClickComments = viewModel::openCommentsDialog,
             onClickSettings = viewModel::openSettingsDialog,
+
+            isWebtoonMode = isWebtoonMode,
+            autoScrollOpen = autoScrollOpen,
+            autoScrollPlaying = autoScrollPlaying,
+            autoScrollSpeed = autoScrollSpeed,
+            onToggleAutoScroll = {
+                if (!autoScrollOpen) {
+                    autoScrollOpen = true
+                    autoScrollPlaying = true
+                    setMenuVisibility(false)
+                } else {
+                    autoScrollPlaying = !autoScrollPlaying
+                }
+            },
+            onAutoScrollSpeedChange = { autoScrollSpeed = it.coerceIn(1, 10) },
+            onCloseAutoScroll = {
+                autoScrollPlaying = false
+                autoScrollOpen = false
+            },
         )
     }
 

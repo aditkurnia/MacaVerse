@@ -8,9 +8,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,23 +18,37 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.reader.components.ChapterNavigator
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
+import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import tachiyomi.presentation.core.components.material.padding
@@ -75,31 +89,41 @@ fun ReaderAppBars(
     onClickCropBorder: () -> Unit,
     onClickComments: (() -> Unit)?,
     onClickSettings: () -> Unit,
-) {
-    val backgroundColor = MaterialTheme.colorScheme
-        .surfaceColorAtElevation(3.dp)
-        .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
 
-    Column(modifier = Modifier.fillMaxHeight()) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = slideInVertically(readerBarsSlideAnimationSpec) { -it } + fadeIn(readerBarsFadeAnimationSpec),
-            exit = slideOutVertically(readerBarsSlideAnimationSpec) { -it } + fadeOut(readerBarsFadeAnimationSpec),
-        ) {
-            ReaderTopBar(
-                modifier = Modifier
-                    .background(backgroundColor)
-                    .clickable(onClick = onClickTopAppBar),
-                mangaTitle = mangaTitle,
-                chapterTitle = chapterTitle,
-                navigateUp = navigateUp,
-                bookmarked = bookmarked,
-                onToggleBookmarked = onToggleBookmarked,
-                onOpenInWebView = onOpenInWebView,
-                onOpenInBrowser = onOpenInBrowser,
-                onShare = onShare,
-            )
-        }
+    isWebtoonMode: Boolean = false,
+    autoScrollOpen: Boolean = false,
+    autoScrollPlaying: Boolean = false,
+    autoScrollSpeed: Int = 3,
+    onToggleAutoScroll: () -> Unit = {},
+    onAutoScrollSpeedChange: (Int) -> Unit = {},
+    onCloseAutoScroll: () -> Unit = {},
+) {
+    // Website ReaderView.tsx palette: #121712/95% with subtle emerald border
+    val backgroundColor = Color(0xF2121712)
+    val emeraldBorderColor = Color(0x3310B981)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxHeight()) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = slideInVertically(readerBarsSlideAnimationSpec) { -it } + fadeIn(readerBarsFadeAnimationSpec),
+                exit = slideOutVertically(readerBarsSlideAnimationSpec) { -it } + fadeOut(readerBarsFadeAnimationSpec),
+            ) {
+                Column(modifier = Modifier.background(backgroundColor)) {
+                    ReaderTopBar(
+                        modifier = Modifier.clickable(onClick = onClickTopAppBar),
+                        mangaTitle = mangaTitle,
+                        chapterTitle = chapterTitle,
+                        navigateUp = navigateUp,
+                        bookmarked = bookmarked,
+                        onToggleBookmarked = onToggleBookmarked,
+                        onOpenInWebView = onOpenInWebView,
+                        onOpenInBrowser = onOpenInBrowser,
+                        onShare = onShare,
+                    )
+                    HorizontalDivider(color = emeraldBorderColor)
+                }
+            }
 
         if (!chapterNavigatorType.isHorizontal()) {
             val sliderOnLeft = chapterNavigatorType == ChapterNavigatorType.VERTICAL_LEFT
@@ -161,21 +185,118 @@ fun ReaderAppBars(
                         onPageIndexChangeFinished = onPageIndexChangeFinished,
                     )
                 }
-                ReaderBottomBar(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(backgroundColor)
-                        .padding(horizontal = MaterialTheme.padding.small)
-                        .windowInsetsPadding(WindowInsets.navigationBars),
-                    readingMode = readingMode,
-                    onClickReadingMode = onClickReadingMode,
-                    orientation = orientation,
-                    onClickOrientation = onClickOrientation,
-                    cropEnabled = cropEnabled,
-                    onClickCropBorder = onClickCropBorder,
-                    onClickComments = onClickComments,
-                    onClickSettings = onClickSettings,
-                )
+                    Column(modifier = Modifier.background(backgroundColor)) {
+                        HorizontalDivider(color = emeraldBorderColor)
+                        ReaderBottomBar(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = MaterialTheme.padding.small)
+                                .windowInsetsPadding(WindowInsets.navigationBars),
+                            readingMode = readingMode,
+                            onClickReadingMode = onClickReadingMode,
+                            orientation = orientation,
+                            onClickOrientation = onClickOrientation,
+                            cropEnabled = cropEnabled,
+                            onClickCropBorder = onClickCropBorder,
+                            isWebtoonMode = isWebtoonMode,
+                            autoScrollPlaying = autoScrollOpen && autoScrollPlaying,
+                            onToggleAutoScroll = onToggleAutoScroll,
+                            onClickComments = onClickComments,
+                            onClickSettings = onClickSettings,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Floating Auto-Scroll Pill (1:1 website ReaderView.tsx)
+        if (isWebtoonMode && autoScrollOpen) {
+            Surface(
+                color = Color(0xEB121712),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, Color(0x4D10B981)),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 14.dp, bottom = if (visible) 74.dp else 18.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Surface(
+                        color = if (autoScrollPlaying) MacaVerseColors.Emerald else MacaVerseColors.CardElevated,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleAutoScroll),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(
+                                    if (autoScrollPlaying) R.drawable.ic_mv_pause else R.drawable.ic_mv_play,
+                                ),
+                                contentDescription = if (autoScrollPlaying) "Jeda" else "Putar",
+                                tint = if (autoScrollPlaying) MacaVerseColors.Header else Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Surface(
+                        color = Color(0x1AFFFFFF),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                if (autoScrollSpeed > 1) onAutoScrollSpeedChange(autoScrollSpeed - 1)
+                            },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = "-", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                    }
+                    Text(
+                        text = "${autoScrollSpeed}x",
+                        color = MacaVerseColors.EmeraldLight,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+                    Surface(
+                        color = Color(0x1AFFFFFF),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                if (autoScrollSpeed < 10) onAutoScrollSpeedChange(autoScrollSpeed + 1)
+                            },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = "+", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                    }
+                    Surface(
+                        color = Color.Transparent,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onCloseAutoScroll),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mv_close),
+                                contentDescription = "Tutup Auto Scroll",
+                                tint = MacaVerseColors.TextSecondary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

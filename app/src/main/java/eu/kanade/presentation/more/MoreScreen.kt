@@ -93,25 +93,16 @@ fun MoreScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_mihon),
-                        contentDescription = "MacaVerse",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(9.dp)),
-                    )
                     Text(
                         text = buildAnnotatedString {
                             withStyle(SpanStyle(color = MacaVerseColors.TextPrimary)) { append("Maca") }
                             withStyle(SpanStyle(color = MacaVerseColors.EmeraldLight)) { append("Verse") }
                         },
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 19.sp,
+                        fontSize = 22.sp,
                     )
                 }
                 HorizontalDivider(color = MacaVerseColors.Border)
@@ -154,11 +145,35 @@ fun MoreScreen(
                         }
 
                         // 2. Email & Akun
-                        WebsiteMenuRow(
-                            icon = MaterialSymbols.Rounded.Person,
-                            title = "Email & Akun",
-                            onClick = onClickEmailAccount,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onClickEmailAccount)
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mv_mail),
+                                contentDescription = "Email & Akun",
+                                tint = MacaVerseColors.TextSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = "Email & Akun",
+                                color = MacaVerseColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "›",
+                                color = MacaVerseColors.TextMuted,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
 
                         // 3. Favorit (Kategori)
                         WebsiteMenuRow(
@@ -185,14 +200,33 @@ fun MoreScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable(onClick = onClickSupport),
                         ) {
-                            WebsiteMenuRowContent(
-                                icon = MaterialSymbols.Rounded.Favorite,
-                                iconTint = MacaVerseColors.Rose,
-                                title = "Donasi (Tako)",
-                                titleColor = Color(0xFFFBBF24),
-                                trailing = "↗",
-                                trailingColor = Color(0xFFFBBF24),
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.Favorite,
+                                    contentDescription = "Donasi (Tako)",
+                                    tint = MacaVerseColors.Rose,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = "Donasi (Tako)",
+                                    color = Color(0xFFFBBF24),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_mv_external_link),
+                                    contentDescription = null,
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
 
                         // 6. Keluar (Rose accent)
@@ -205,11 +239,11 @@ fun MoreScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(
-                                text = "↪",
-                                color = MacaVerseColors.Rose,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mv_logout),
+                                contentDescription = "Keluar",
+                                tint = MacaVerseColors.Rose,
+                                modifier = Modifier.size(20.dp),
                             )
                             Text(
                                 text = "Keluar",

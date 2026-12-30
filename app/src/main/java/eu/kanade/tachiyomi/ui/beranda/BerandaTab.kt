@@ -846,21 +846,13 @@ private fun MacaVerseHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.ic_mihon),
-                contentDescription = "MacaVerse",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp)),
-            )
             Text(
                 text = buildAnnotatedString {
                     withStyle(SpanStyle(color = MacaVerseColors.TextPrimary)) { append("Maca") }
                     withStyle(SpanStyle(color = MacaVerseColors.EmeraldLight)) { append("Verse") }
                 },
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 20.sp,
+                fontSize = 22.sp,
                 modifier = Modifier.weight(1f),
             )
             Surface(
@@ -912,87 +904,142 @@ private fun MacaVerseHeaderBar(
         }
 
         if (searchOpen) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                color = MacaVerseColors.Card,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MacaVerseColors.Border),
-                modifier = Modifier.fillMaxWidth(),
+            Dialog(
+                onDismissRequest = onToggleSearch,
+                properties = DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false,
+                ),
             ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .clickable(onClick = onToggleSearch),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                    Surface(
+                        color = MacaVerseColors.Card,
+                        shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+                        border = BorderStroke(1.dp, MacaVerseColors.Border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .clickable(enabled = false) {},
                     ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchQueryChange,
-                            placeholder = { Text("Cari judul komik...", color = MacaVerseColors.TextMuted, fontSize = 13.sp) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Surface(
-                            color = MacaVerseColors.Emerald,
-                            shape = RoundedCornerShape(12.dp),
+                        Column(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClick = onSearchSubmit),
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(
-                                text = "Cari",
-                                color = MacaVerseColors.Header,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            )
-                        }
-                    }
-                    if (searchHistory.isNotEmpty()) {
-                        HorizontalDivider(color = MacaVerseColors.BorderSubtle)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "RIWAYAT PENCARIAN",
-                                color = MacaVerseColors.TextMuted,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "Hapus",
-                                color = MacaVerseColors.Rose,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable(onClick = onClearHistory)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                        searchHistory.forEach { item ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSelectHistory(item) }
-                                    .padding(horizontal = 6.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(text = "🕒", fontSize = 12.sp)
-                                Text(
-                                    text = item,
-                                    color = MacaVerseColors.TextPrimary,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                Surface(
+                                    color = MacaVerseColors.CardElevated,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onToggleSearch),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "←",
+                                            color = MacaVerseColors.TextPrimary,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = onSearchQueryChange,
+                                    placeholder = {
+                                        Text("Cari judul komik...", color = MacaVerseColors.TextMuted, fontSize = 13.sp)
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                Surface(
+                                    color = MacaVerseColors.Emerald,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable(onClick = onSearchSubmit),
+                                ) {
+                                    Text(
+                                        text = "Cari",
+                                        color = MacaVerseColors.Header,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    )
+                                }
+                            }
+                            if (searchHistory.isNotEmpty()) {
+                                HorizontalDivider(color = MacaVerseColors.BorderSubtle)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "RIWAYAT PENCARIAN",
+                                        color = MacaVerseColors.TextMuted,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable(onClick = onClearHistory)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_mv_trash),
+                                            contentDescription = "Hapus riwayat",
+                                            tint = MacaVerseColors.Rose,
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                        Text(
+                                            text = "Hapus",
+                                            color = MacaVerseColors.Rose,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                                searchHistory.forEach { item ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onSelectHistory(item) }
+                                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_mv_clock),
+                                            contentDescription = null,
+                                            tint = MacaVerseColors.TextMuted,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = item,
+                                            color = MacaVerseColors.TextPrimary,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1044,7 +1091,12 @@ private fun AnnouncementCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(text = "📢", fontSize = 16.sp)
+            Icon(
+                painter = painterResource(R.drawable.ic_mv_megaphone),
+                contentDescription = "Pengumuman",
+                tint = MacaVerseColors.EmeraldLight,
+                modifier = Modifier.size(18.dp),
+            )
             Text(
                 text = "Pengumuman",
                 color = MacaVerseColors.TextPrimary,
@@ -1071,12 +1123,23 @@ private fun AnnouncementCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (announcement.isPinned == 1) {
-                        Text(
-                            text = "📌 Disematkan",
-                            color = MacaVerseColors.Amber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mv_pin),
+                                contentDescription = "Disematkan",
+                                tint = MacaVerseColors.Amber,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = "Disematkan",
+                                color = MacaVerseColors.Amber,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                     Surface(
                         color = MacaVerseColors.EmeraldTint,

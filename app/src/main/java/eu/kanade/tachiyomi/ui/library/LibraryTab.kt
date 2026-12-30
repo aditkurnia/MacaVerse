@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -84,6 +86,9 @@ import kotlinx.coroutines.launch
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
+import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryManga
@@ -117,6 +122,10 @@ data object LibraryTab : Tab {
     @Composable
     override fun Content() {
         var subTabIndex by rememberSaveable { mutableIntStateOf(0) }
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val libraryViewModel = metroViewModel<LibraryViewModel>()
+        val libraryState by libraryViewModel.state.collectAsStateWithLifecycle()
 
         LaunchedEffect(Unit) {
             subTabEvent.receiveAsFlow().collectLatest { targetIndex ->
@@ -129,48 +138,89 @@ data object LibraryTab : Tab {
                 .fillMaxSize()
                 .background(MacaVerseColors.Background),
         ) {
-            // MacaVerse Header
+            // MacaVerse Header (text only, no duplicate logo)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MacaVerseColors.Header)
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_mihon),
-                    contentDescription = "MacaVerse",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(9.dp)),
-                )
                 Text(
                     text = buildAnnotatedString {
                         withStyle(SpanStyle(color = MacaVerseColors.TextPrimary)) { append("Maca") }
                         withStyle(SpanStyle(color = MacaVerseColors.EmeraldLight)) { append("Verse") }
                     },
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 19.sp,
+                    fontSize = 22.sp,
+                    modifier = Modifier.weight(1f),
                 )
             }
             HorizontalDivider(color = MacaVerseColors.Border)
 
-            // Pustaka Title + Segmented Pill (1:1 Website)
+            // Single unified Pustaka Header + Segmented Pill (no duplicate Mihon toolbar)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = "Pustaka",
-                    color = MacaVerseColors.TextPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Pustaka",
+                        color = MacaVerseColors.TextPrimary,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (subTabIndex == 0) {
+                        IconButton(
+                            onClick = { libraryViewModel.search("") },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Search,
+                                contentDescription = "Cari di Pustaka",
+                                tint = MacaVerseColors.TextSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = libraryViewModel::showSettingsDialog,
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.FilterList,
+                                contentDescription = "Filter Pustaka",
+                                tint = if (libraryState.hasActiveFilters) {
+                                    MacaVerseColors.EmeraldLight
+                                } else {
+                                    MacaVerseColors.TextSecondary
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    LibraryUpdateWorker.startNow(context.workManager, libraryState.activeCategory)
+                                }
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Refresh,
+                                contentDescription = "Perbarui Pustaka",
+                                tint = MacaVerseColors.TextSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = "Koleksi komik favorit dan update chapter terbarumu.",
                     color = MacaVerseColors.TextSecondary,
@@ -196,12 +246,19 @@ data object LibraryTab : Tab {
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { subTabIndex = 0 },
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier.padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_mv_bookmark),
+                                    contentDescription = null,
+                                    tint = if (subTabIndex == 0) MacaVerseColors.Header else MacaVerseColors.TextPrimary,
+                                    modifier = Modifier.size(15.dp),
+                                )
                                 Text(
-                                    text = "🔖 Favorit",
+                                    text = "Favorit",
                                     color = if (subTabIndex == 0) MacaVerseColors.Header else MacaVerseColors.TextPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -216,12 +273,19 @@ data object LibraryTab : Tab {
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { subTabIndex = 1 },
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier.padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_mv_flame),
+                                    contentDescription = null,
+                                    tint = if (subTabIndex == 1) MacaVerseColors.Header else MacaVerseColors.TextPrimary,
+                                    modifier = Modifier.size(15.dp),
+                                )
                                 Text(
-                                    text = "🔥 Update Terbaru",
+                                    text = "Update Terbaru",
                                     color = if (subTabIndex == 1) MacaVerseColors.Header else MacaVerseColors.TextPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -273,39 +337,42 @@ data object LibraryTab : Tab {
         }
 
         Scaffold(
+            containerColor = MacaVerseColors.Background,
             topBar = { scrollBehavior ->
-                val title = state.getToolbarTitle(
-                    defaultTitle = stringResource(MR.strings.label_library),
-                    defaultCategoryTitle = stringResource(MR.strings.label_default),
-                    page = state.coercedActiveCategoryIndex,
-                )
-                LibraryToolbar(
-                    hasActiveFilters = state.hasActiveFilters,
-                    selectedCount = state.selection.size,
-                    title = title,
-                    onClickUnselectAll = viewModel::clearSelection,
-                    onClickSelectAll = viewModel::selectAll,
-                    onClickInvertSelection = viewModel::invertSelection,
-                    onClickFilter = viewModel::showSettingsDialog,
-                    onClickRefresh = { scope.launch { onClickRefresh(state.activeCategory) } },
-                    onClickGlobalUpdate = { scope.launch { onClickRefresh(null) } },
-                    onClickOpenRandomManga = {
-                        scope.launch {
-                            val randomItem = viewModel.getRandomLibraryItemForCurrentCategory()
-                            if (randomItem != null) {
-                                navigator.push(MangaScreen(randomItem.libraryManga.manga.id))
-                            } else {
-                                snackbarHostState.showSnackbar(
-                                    context.stringResource(MR.strings.information_no_entries_found),
-                                )
+                // Only show Mihon's toolbar when actively searching or selecting items (eliminates duplicate Pustaka header)
+                if (state.selectionMode || state.searchQuery != null) {
+                    val title = state.getToolbarTitle(
+                        defaultTitle = stringResource(MR.strings.label_library),
+                        defaultCategoryTitle = stringResource(MR.strings.label_default),
+                        page = state.coercedActiveCategoryIndex,
+                    )
+                    LibraryToolbar(
+                        hasActiveFilters = state.hasActiveFilters,
+                        selectedCount = state.selection.size,
+                        title = title,
+                        onClickUnselectAll = viewModel::clearSelection,
+                        onClickSelectAll = viewModel::selectAll,
+                        onClickInvertSelection = viewModel::invertSelection,
+                        onClickFilter = viewModel::showSettingsDialog,
+                        onClickRefresh = { scope.launch { onClickRefresh(state.activeCategory) } },
+                        onClickGlobalUpdate = { scope.launch { onClickRefresh(null) } },
+                        onClickOpenRandomManga = {
+                            scope.launch {
+                                val randomItem = viewModel.getRandomLibraryItemForCurrentCategory()
+                                if (randomItem != null) {
+                                    navigator.push(MangaScreen(randomItem.libraryManga.manga.id))
+                                } else {
+                                    snackbarHostState.showSnackbar(
+                                        context.stringResource(MR.strings.information_no_entries_found),
+                                    )
+                                }
                             }
-                        }
-                    },
-                    searchQuery = state.searchQuery,
-                    onSearchQueryChange = viewModel::search,
-                    // For scroll overlay when no tab
-                    scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
-                )
+                        },
+                        searchQuery = state.searchQuery,
+                        onSearchQueryChange = viewModel::search,
+                        scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
+                    )
+                }
             },
             bottomBar = {
                 LibraryBottomActionMenu(

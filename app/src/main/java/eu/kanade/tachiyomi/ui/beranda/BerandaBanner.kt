@@ -240,13 +240,13 @@ private fun BannerSlide(
                 }
             }
 
-            // Left-side text & emerald CTA button
+            // Left-side text & emerald CTA button (compact so never clipped on 3:1 ratio)
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .fillMaxWidth(0.66f)
+                    .fillMaxWidth(0.68f)
                     .fillMaxHeight()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 if (banner.badge.isNotBlank()) {
@@ -261,19 +261,19 @@ private fun BannerSlide(
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                 }
                 if (banner.title.isNotBlank()) {
                     Text(
                         text = banner.title,
                         color = Color.White,
-                        fontSize = 15.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        lineHeight = 18.sp,
-                        maxLines = 2,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -282,12 +282,13 @@ private fun BannerSlide(
                     Text(
                         text = banner.subtitle,
                         color = MacaVerseColors.TextSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Surface(
                     color = MacaVerseColors.Emerald,
                     shape = RoundedCornerShape(999.dp),
@@ -297,7 +298,7 @@ private fun BannerSlide(
                         color = Color(0xFF090B10),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                     )
                 }
             }

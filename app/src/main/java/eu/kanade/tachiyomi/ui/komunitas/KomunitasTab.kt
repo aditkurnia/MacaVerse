@@ -725,13 +725,24 @@ private fun CreateCommunityPostDialog(
                                 imagePicker.launch("image/*")
                             },
                     ) {
-                        Text(
-                            text = if (isUploadingImage) "Mengunggah..." else "🖼️ Gambar",
-                            color = MacaVerseColors.TextPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                        Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mv_image_plus),
+                                contentDescription = "Gambar",
+                                tint = MacaVerseColors.TextPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = if (isUploadingImage) "Mengunggah..." else "Gambar",
+                                color = MacaVerseColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                     Surface(
                         color = MacaVerseColors.CardElevated,
@@ -741,13 +752,24 @@ private fun CreateCommunityPostDialog(
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { showComicPicker = !showComicPicker },
                     ) {
-                        Text(
-                            text = "📖 Lampirkan Komik",
-                            color = MacaVerseColors.TextPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                        Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mv_book_open),
+                                contentDescription = "Lampirkan Komik",
+                                tint = MacaVerseColors.TextPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Lampirkan Komik",
+                                color = MacaVerseColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
 
@@ -1028,8 +1050,14 @@ private fun CommunityPostCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mv_book_open),
+                                contentDescription = null,
+                                tint = MacaVerseColors.TextMuted,
+                                modifier = Modifier.size(14.dp),
+                            )
                             Text(
-                                text = "📖 KOMIK TERKAIT",
+                                text = "KOMIK TERKAIT",
                                 color = MacaVerseColors.TextMuted,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
