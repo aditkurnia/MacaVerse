@@ -76,7 +76,7 @@ private data class VpsCommentsResponseDto(
 private data class VpsCommentDto(
     val id: Long = 0,
     val targetKey: String = "",
-    val userId: Long = 0,
+    val userId: Long? = null,
     val parentId: Long? = null,
     val isAdminReply: Int = 0,
     val authorName: String = "Anonim",
@@ -168,6 +168,7 @@ object ChapterCommentFetcher {
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
+        coerceInputValues = true
     }
 
     fun buildTargetKey(mangaTitle: String, chapterNumber: Double?): String {
@@ -240,7 +241,7 @@ object ChapterCommentFetcher {
                 if (externalComments.isNotEmpty()) {
                     CommentsLoadState.Success(
                         comments = externalComments,
-                        currentUser = null,
+                        currentUser = fetchCurrentUser(client),
                         targetKey = targetKey,
                         sourceName = sourceName,
                         chapterUrl = null,
@@ -366,7 +367,7 @@ object ChapterCommentFetcher {
                     if (externalComments.isNotEmpty()) {
                         CommentsLoadState.Success(
                             comments = externalComments,
-                            currentUser = null,
+                            currentUser = fetchCurrentUser(client),
                             targetKey = targetKey,
                             sourceName = source?.name,
                             chapterUrl = chapterUrl,
@@ -546,7 +547,7 @@ object ChapterCommentFetcher {
     suspend fun fetchCurrentUser(client: OkHttpClient): VpsUser? = withContext(Dispatchers.IO) {
         runCatching {
             val request = GET(
-                url = "$VPS_BASE_URL/api/auth/me",
+                url = "$VPS_BASE_URL/api/auth/me?t=${System.currentTimeMillis()}",
                 headers = vpsHeaders(),
                 cache = CacheControl.FORCE_NETWORK,
             )

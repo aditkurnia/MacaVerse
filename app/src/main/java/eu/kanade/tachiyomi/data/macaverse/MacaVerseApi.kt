@@ -223,6 +223,7 @@ object MacaVerseApi {
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
+        coerceInputValues = true
     }
 
     fun rawClient(baseClient: OkHttpClient): OkHttpClient {
