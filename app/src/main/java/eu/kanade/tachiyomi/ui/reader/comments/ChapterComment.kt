@@ -343,11 +343,18 @@ object ChapterCommentFetcher {
             } else {
                 emptyList()
             }
+            val shinigamiComments = if (isShinigami(source, chapterUrl, mangaUrl)) {
+                runCatching { fetchShinigamiChapterComments(client, mangaUrl, chapterUrl) }
+                    .getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            val externalComments = voraToonComments + shinigamiComments
 
             vpsResult.fold(
                 onSuccess = { (vpsComments, user) ->
                     CommentsLoadState.Success(
-                        comments = vpsComments + voraToonComments,
+                        comments = vpsComments + externalComments,
                         currentUser = user,
                         targetKey = targetKey,
                         sourceName = source?.name,
@@ -356,9 +363,9 @@ object ChapterCommentFetcher {
                 },
                 onFailure = { err ->
                     logcat(LogPriority.WARN, err) { "Failed to load VPS comments for $targetKey" }
-                    if (voraToonComments.isNotEmpty()) {
+                    if (externalComments.isNotEmpty()) {
                         CommentsLoadState.Success(
-                            comments = voraToonComments,
+                            comments = externalComments,
                             currentUser = null,
                             targetKey = targetKey,
                             sourceName = source?.name,
@@ -371,6 +378,68 @@ object ChapterCommentFetcher {
                         )
                     }
                 },
+            )
+        }
+    }
+
+    private fun isShinigami(source: HttpSource?, chapterUrl: String?, mangaUrl: String?): Boolean {
+        return source?.name?.contains("shinigami", ignoreCase = true) == true ||
+            chapterUrl?.contains("shinigami", ignoreCase = true) == true ||
+            mangaUrl?.contains("shinigami", ignoreCase = true) == true
+    }
+
+    private suspend fun fetchShinigamiChapterComments(
+        client: OkHttpClient,
+        mangaUrl: String?,
+        chapterUrl: String?,
+    ): List<ChapterComment> {
+        val mangaId = mangaUrl
+            ?.substringBefore("?")
+            ?.substringBefore("#")
+            ?.trimEnd('/')
+            ?.substringAfterLast('/', "")
+            ?.trim()
+            .orEmpty()
+        val chapterId = chapterUrl
+            ?.substringBefore("?")
+            ?.substringBefore("#")
+            ?.trimEnd('/')
+            ?.substringAfterLast('/', "")
+            ?.trim()
+            .orEmpty()
+
+        if (mangaId.isBlank()) return emptyList()
+
+        val url = buildString {
+            append("$VPS_BASE_URL/api/comments/external?source=shinigami&mangaId=")
+            append(URLEncoder.encode(mangaId, "UTF-8"))
+            if (chapterId.isNotBlank()) {
+                append("&chapterId=")
+                append(URLEncoder.encode(chapterId, "UTF-8"))
+            }
+        }
+        val req = GET(url = url, cache = CacheControl.FORCE_NETWORK)
+        val res = vpsClient(client).newCall(req).awaitSuccess()
+        val dto = json.decodeFromString<ExternalCommentsResponseDto>(res.body.string())
+        var offsetId = -3_000_000L
+        return dto.comments.map { item ->
+            offsetId -= 1L
+            val safeId = if (item.id > 0L) -item.id - 3_000_000L else offsetId
+            ChapterComment(
+                id = safeId,
+                authorName = item.authorName.ifBlank { "Anonim" },
+                authorUsername = null,
+                avatarUrl = item.authorAvatar?.takeIf { it.isNotBlank() },
+                content = item.content,
+                imageUrl = null,
+                createdAt = item.createdAt.take(10),
+                isSpoiler = item.isSpoiler,
+                isExternal = true,
+                externalSourceLabel = "Shinigami",
+                isAdminReply = false,
+                likesCount = 0,
+                likedByMe = false,
+                userId = null,
             )
         }
     }

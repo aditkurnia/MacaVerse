@@ -1012,7 +1012,13 @@ class ReaderViewModel(
         } else {
             null
         }
-        val chapterNumber = state.value.currentChapter?.chapter?.chapterNumber
+        val rawChapterNumber = state.value.currentChapter?.chapter?.chapterNumber
+        val chapterNumber = if (rawChapterNumber != null && rawChapterNumber >= 0.0) {
+            rawChapterNumber
+        } else {
+            val chName = state.value.currentChapter?.chapter?.name.orEmpty()
+            Regex("""(\d+(?:\.\d+)?)""").find(chName)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+        }
 
         mutableCommentsState.value = CommentsLoadState.Loading
         viewModelScope.launch {
