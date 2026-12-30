@@ -198,6 +198,24 @@ data class PublicProfileDto(
     val posts: List<CommunityPostDto>,
 )
 
+data class CommunityNotificationItem(
+    val id: String,
+    val type: String, // "like" | "reply"
+    val post: CommunityPostDto,
+    val actorName: String,
+    val actorAvatar: String,
+    val actorUserId: Long?,
+    val message: String,
+    val timestampSec: Long,
+    val isUnread: Boolean,
+)
+
+data class CommunityNotificationsResult(
+    val items: List<CommunityNotificationItem>,
+    val unreadCount: Int,
+    val fingerprint: String,
+)
+
 object MacaVerseApi {
     const val BASE_URL = "https://macaverse.my.id"
     const val LOGIN_URL = "$BASE_URL/api/auth/google"
@@ -447,6 +465,109 @@ object MacaVerseApi {
             logcat(LogPriority.WARN, e) { "Failed to fetch community posts" }
             emptyList()
         }
+    }
+
+    suspend fun fetchCommunityNotifications(
+        context: Context,
+        userId: Long,
+    ): CommunityNotificationsResult = withContext(Dispatchers.IO) {
+        try {
+            val prefs = context.getSharedPreferences("macaverse_community_notif", Context.MODE_PRIVATE)
+            val seenIds = prefs.getStringSet("seen_ids_$userId", emptySet()).orEmpty()
+            val seenLikeMapRaw = prefs.getString("seen_likes_$userId", "").orEmpty()
+            val seenLikes = seenLikeMapRaw
+                .split(";")
+                .mapNotNull { entry ->
+                    val parts = entry.split(":")
+                    if (parts.size == 2) parts[0].toLongOrNull()?.let { id -> parts[1].toIntOrNull()?.let { c -> id to c } } else null
+                }
+                .toMap()
+
+            val myPosts = fetchCommunityPosts(context = context, sort = "latest", page = 1, userId = userId)
+            val client = context.applicationContext.appGraph.networkHelper.client
+            val items = mutableListOf<CommunityNotificationItem>()
+
+            // 1. Like notifications on user's posts
+            myPosts.filter { it.likeCount > 0 }.forEach { post ->
+                val prevCount = seenLikes[post.id] ?: 0
+                val isUnread = post.likeCount > prevCount
+                val snippet = post.content.trim().take(55).let {
+                    if (it.isBlank()) "postinganmu" else "\"$it${if (post.content.length > 55) "..." else ""}\""
+                }
+                items.add(
+                    CommunityNotificationItem(
+                        id = "like_${post.id}_${post.likeCount}",
+                        type = "like",
+                        post = post,
+                        actorName = "${post.likeCount} Suka",
+                        actorAvatar = "",
+                        actorUserId = null,
+                        message = "${post.likeCount} orang menyukai $snippet",
+                        timestampSec = post.createdAt,
+                        isUnread = isUnread,
+                    ),
+                )
+            }
+
+            // 2. Reply / comment notifications on user's posts (top 8 commented posts)
+            myPosts.filter { it.commentCount > 0 }.take(8).forEach { post ->
+                val state = ChapterCommentFetcher.fetchByTargetKey(
+                    client = client,
+                    targetKey = "community:post:${post.id}",
+                )
+                if (state is eu.kanade.tachiyomi.ui.reader.comments.CommentsLoadState.Success) {
+                    val allComments = state.comments.flatMap { listOf(it) + it.replies }
+                    allComments
+                        .filter { it.userId != userId }
+                        .forEach { comment ->
+                            val notifId = "reply_${post.id}_${comment.id}"
+                            val snippet = comment.content.trim().ifBlank { "[Lampiran gambar]" }
+                            items.add(
+                                CommunityNotificationItem(
+                                    id = notifId,
+                                    type = "reply",
+                                    post = post,
+                                    actorName = comment.authorName,
+                                    actorAvatar = comment.avatarUrl.orEmpty(),
+                                    actorUserId = comment.userId,
+                                    message = snippet,
+                                    timestampSec = post.createdAt,
+                                    isUnread = notifId !in seenIds,
+                                ),
+                            )
+                        }
+                }
+            }
+
+            val sorted = items.sortedWith(
+                compareByDescending<CommunityNotificationItem> { it.isUnread }
+                    .thenByDescending { it.timestampSec },
+            )
+            val unreadCount = sorted.count { it.isUnread }
+            val likesFingerprint = myPosts.filter { it.likeCount > 0 }.joinToString(";") { "${it.id}:${it.likeCount}" }
+            CommunityNotificationsResult(
+                items = sorted,
+                unreadCount = unreadCount,
+                fingerprint = likesFingerprint,
+            )
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Failed to fetch community notifications" }
+            CommunityNotificationsResult(emptyList(), 0, "")
+        }
+    }
+
+    fun markCommunityNotificationsSeen(
+        context: Context,
+        userId: Long,
+        result: CommunityNotificationsResult,
+    ) {
+        val prefs = context.getSharedPreferences("macaverse_community_notif", Context.MODE_PRIVATE)
+        val existingIds = prefs.getStringSet("seen_ids_$userId", emptySet()).orEmpty().toMutableSet()
+        result.items.filter { it.type == "reply" }.forEach { existingIds.add(it.id) }
+        prefs.edit()
+            .putStringSet("seen_ids_$userId", existingIds)
+            .putString("seen_likes_$userId", result.fingerprint)
+            .apply()
     }
 
     suspend fun fetchPublicProfile(

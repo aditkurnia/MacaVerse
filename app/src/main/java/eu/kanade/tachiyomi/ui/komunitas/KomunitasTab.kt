@@ -67,6 +67,8 @@ import eu.kanade.presentation.reader.ReaderCommentsSheet
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.macaverse.CommunityComicAttachmentDto
+import eu.kanade.tachiyomi.data.macaverse.CommunityNotificationItem
+import eu.kanade.tachiyomi.data.macaverse.CommunityNotificationsResult
 import eu.kanade.tachiyomi.data.macaverse.CommunityPostDto
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseApi
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
@@ -122,6 +124,19 @@ data object KomunitasTab : Tab {
         var isPostingComment by remember { mutableStateOf(false) }
         var isOpeningComic by remember { mutableStateOf(false) }
 
+        // Community Notifications (likes & replies)
+        var notifResult by remember { mutableStateOf(CommunityNotificationsResult(emptyList(), 0, "")) }
+        var showNotifDialog by remember { mutableStateOf(false) }
+        var isLoadingNotifs by remember { mutableStateOf(false) }
+
+        fun loadNotifications(userId: Long) {
+            scope.launch {
+                isLoadingNotifs = true
+                notifResult = MacaVerseApi.fetchCommunityNotifications(context, userId)
+                isLoadingNotifs = false
+            }
+        }
+
         fun loadPosts(reset: Boolean) {
             scope.launch {
                 if (reset) {
@@ -162,7 +177,11 @@ data object KomunitasTab : Tab {
 
         LaunchedEffect(sort) {
             val client = context.applicationContext.appGraph.networkHelper.client
-            currentUser = ChapterCommentFetcher.fetchCurrentUser(client)
+            val fetchedUser = ChapterCommentFetcher.fetchCurrentUser(client)
+            currentUser = fetchedUser
+            if (fetchedUser != null && fetchedUser.id > 0L) {
+                loadNotifications(fetchedUser.id)
+            }
             loadPosts(reset = true)
         }
 
@@ -205,12 +224,65 @@ data object KomunitasTab : Tab {
                         fontSize = 20.sp,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = { loadPosts(reset = true) }) {
+                    IconButton(onClick = {
+                        loadPosts(reset = true)
+                        currentUser?.id?.takeIf { it > 0L }?.let { loadNotifications(it) }
+                    }) {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Refresh,
                             contentDescription = "Muat ulang",
                             tint = MacaVerseColors.TextSecondary,
                         )
+                    }
+                    // Notification bell button with unread indicator
+                    Box {
+                        IconButton(
+                            onClick = {
+                                val user = currentUser
+                                if (user == null || user.id <= 0L) {
+                                    context.toast("Silakan masuk dulu untuk melihat notifikasi")
+                                } else {
+                                    showNotifDialog = true
+                                    if (notifResult.unreadCount > 0) {
+                                        MacaVerseApi.markCommunityNotificationsSeen(context, user.id, notifResult)
+                                        notifResult = notifResult.copy(
+                                            unreadCount = 0,
+                                            items = notifResult.items.map { it.copy(isUnread = false) },
+                                        )
+                                    }
+                                    loadNotifications(user.id)
+                                }
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_mv_bell),
+                                contentDescription = "Notifikasi Komunitas",
+                                tint = if (notifResult.unreadCount > 0) {
+                                    MacaVerseColors.EmeraldLight
+                                } else {
+                                    MacaVerseColors.TextSecondary
+                                },
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        if (notifResult.unreadCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 6.dp)
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(MacaVerseColors.Rose),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (notifResult.unreadCount > 9) "9+" else notifResult.unreadCount.toString(),
+                                    color = Color.White,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                        }
                     }
                     if (currentUser == null) {
                         Surface(
@@ -517,6 +589,261 @@ data object KomunitasTab : Tab {
                     }
                 },
             )
+        }
+
+        if (showNotifDialog) {
+            CommunityNotificationsDialog(
+                items = notifResult.items,
+                isLoading = isLoadingNotifs,
+                onDismiss = { showNotifDialog = false },
+                onRefresh = {
+                    currentUser?.id?.takeIf { it > 0L }?.let { loadNotifications(it) }
+                },
+                onNotificationClick = { notif ->
+                    showNotifDialog = false
+                    activePostComments = notif.post
+                    loadCommentsForPost(notif.post)
+                },
+                onUserClick = { userId, name ->
+                    showNotifDialog = false
+                    navigator.push(PublicProfileScreen(userId, name))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommunityNotificationsDialog(
+    items: List<CommunityNotificationItem>,
+    isLoading: Boolean,
+    onDismiss: () -> Unit,
+    onRefresh: () -> Unit,
+    onNotificationClick: (CommunityNotificationItem) -> Unit,
+    onUserClick: (Long, String) -> Unit,
+) {
+    var filterTab by remember { mutableStateOf("all") } // all | like | reply
+    val filtered = remember(items, filterTab) {
+        when (filterTab) {
+            "like" -> items.filter { it.type == "like" }
+            "reply" -> items.filter { it.type == "reply" }
+            else -> items
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            color = MacaVerseColors.Card,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, MacaVerseColors.Border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 28.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 260.dp, max = 560.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_mv_bell),
+                        contentDescription = null,
+                        tint = MacaVerseColors.EmeraldLight,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "Notifikasi Komunitas",
+                        color = MacaVerseColors.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = onRefresh,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Refresh,
+                            contentDescription = "Muat ulang",
+                            tint = MacaVerseColors.TextSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_mv_close),
+                            contentDescription = "Tutup",
+                            tint = MacaVerseColors.TextSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                // Filter pills: Semua | Like | Balasan
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("all" to "Semua", "like" to "Like", "reply" to "Balasan").forEach { (key, label) ->
+                        val active = filterTab == key
+                        Surface(
+                            color = if (active) MacaVerseColors.Emerald else MacaVerseColors.CardElevated,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) MacaVerseColors.Emerald else MacaVerseColors.Border,
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { filterTab = key },
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) MacaVerseColors.Header else MacaVerseColors.TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MacaVerseColors.Border)
+
+                if (isLoading && items.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = MacaVerseColors.Emerald)
+                    }
+                } else if (filtered.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Belum ada notifikasi like atau balasan.",
+                            color = MacaVerseColors.TextSecondary,
+                            fontSize = 13.sp,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f, fill = false),
+                    ) {
+                        items(filtered, key = { it.id }) { notif ->
+                            Surface(
+                                color = if (notif.isUnread) {
+                                    MacaVerseColors.EmeraldTint
+                                } else {
+                                    MacaVerseColors.CardElevated
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (notif.isUnread) MacaVerseColors.EmeraldBorder else MacaVerseColors.BorderSubtle,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onNotificationClick(notif) },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    // Icon or Avatar
+                                    if (notif.type == "like") {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(MacaVerseColors.Rose.copy(alpha = 0.18f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = MaterialSymbols.RoundedFilled.Favorite,
+                                                contentDescription = "Like",
+                                                tint = MacaVerseColors.Rose,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    } else if (notif.actorAvatar.isNotBlank()) {
+                                        AsyncImage(
+                                            model = notif.actorAvatar,
+                                            contentDescription = notif.actorName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .clickable(enabled = notif.actorUserId != null) {
+                                                    notif.actorUserId?.let { onUserClick(it, notif.actorName) }
+                                                },
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(MacaVerseColors.EmeraldTint),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_comment),
+                                                contentDescription = "Balasan",
+                                                tint = MacaVerseColors.EmeraldLight,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = if (notif.type == "like") {
+                                                notif.actorName
+                                            } else {
+                                                "${notif.actorName} membalas postinganmu"
+                                            },
+                                            color = MacaVerseColors.TextPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = notif.message,
+                                            color = MacaVerseColors.TextSecondary,
+                                            fontSize = 12.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
