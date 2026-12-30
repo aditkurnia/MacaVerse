@@ -18,6 +18,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,10 +31,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
+import coil3.request.ImageRequest
 import eu.kanade.tachiyomi.data.download.model.Download
 import me.saket.swipe.SwipeableActionsBox
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -72,6 +77,8 @@ fun MangaChapterListItem(
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     previewUrl: String? = null,
+    fallbackPreviewHeaders: Map<String, String> = emptyMap(),
+    onFallbackPreviewResolve: (suspend () -> String?)? = null,
     modifier: Modifier = Modifier,
 ) {
     val start = getSwipeAction(
@@ -108,14 +115,53 @@ fun MangaChapterListItem(
                 .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            var previewFailed by remember(previewUrl) { mutableStateOf(false) }
-            if (!previewUrl.isNullOrBlank() && !previewFailed) {
+            val context = LocalContext.current
+            var primaryFailed by remember(previewUrl) { mutableStateOf(false) }
+            var fallbackUrl by remember(previewUrl) { mutableStateOf<String?>(null) }
+            var fallbackFailed by remember(previewUrl) { mutableStateOf(false) }
+
+            LaunchedEffect(primaryFailed, previewUrl) {
+                if ((primaryFailed || previewUrl.isNullOrBlank()) &&
+                    fallbackUrl == null &&
+                    !fallbackFailed &&
+                    onFallbackPreviewResolve != null
+                ) {
+                    val generated = onFallbackPreviewResolve()
+                    if (!generated.isNullOrBlank()) {
+                        fallbackUrl = generated
+                    } else {
+                        fallbackFailed = true
+                    }
+                }
+            }
+
+            val activeModel: Any? = when {
+                !previewUrl.isNullOrBlank() && !primaryFailed -> previewUrl
+                !fallbackUrl.isNullOrBlank() && !fallbackFailed -> {
+                    val builder = ImageRequest.Builder(context).data(fallbackUrl)
+                    if (fallbackPreviewHeaders.isNotEmpty()) {
+                        val nh = NetworkHeaders.Builder()
+                        fallbackPreviewHeaders.forEach { (k, v) -> nh.set(k, v) }
+                        builder.httpHeaders(nh.build())
+                    }
+                    builder.build()
+                }
+                else -> null
+            }
+
+            if (activeModel != null) {
                 val thumbShape = RoundedCornerShape(8.dp)
                 AsyncImage(
-                    model = previewUrl,
+                    model = activeModel,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
-                    onError = { previewFailed = true },
+                    onError = {
+                        if (!primaryFailed && !previewUrl.isNullOrBlank()) {
+                            primaryFailed = true
+                        } else {
+                            fallbackFailed = true
+                        }
+                    },
                     modifier = Modifier
                         .padding(end = 12.dp)
                         .width(46.dp)

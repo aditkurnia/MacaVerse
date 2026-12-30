@@ -31,6 +31,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,9 +66,12 @@ import eu.kanade.presentation.reader.ReaderCommentsSheet
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.data.macaverse.ChapterPreviewGenerator
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseApi
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.ui.reader.comments.ChapterCommentFetcher
@@ -408,10 +412,17 @@ private fun MangaScreenSmallImpl(
                         key = MangaScreenItem.DESCRIPTION_WITH_TAG,
                         contentType = MangaScreenItem.DESCRIPTION_WITH_TAG,
                     ) {
+                        val descContext = LocalContext.current
+                        var fallbackGenres by remember(state.manga.id) { mutableStateOf<List<String>>(emptyList()) }
+                        LaunchedEffect(state.manga.id, state.manga.genre) {
+                            if (state.manga.genre.isNullOrEmpty() && fallbackGenres.isEmpty()) {
+                                fallbackGenres = MacaVerseApi.fetchComicGenres(descContext, state.manga.title)
+                            }
+                        }
                         ExpandableMangaDescription(
                             defaultExpandState = state.isFromSource,
                             description = state.manga.description,
-                            tagsProvider = { state.manga.genre },
+                            tagsProvider = { state.manga.genre?.takeIf { it.isNotEmpty() } ?: fallbackGenres },
                             notes = state.manga.notes,
                             onTagSearch = onTagSearch,
                             onCopyTagToClipboard = onCopyTagToClipboard,
@@ -433,7 +444,7 @@ private fun MangaScreenSmallImpl(
 
                     sharedChapterItems(
                         manga = state.manga,
-                        sourceName = state.source.name,
+                        source = state.source,
                         chapters = listItem,
                         isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                         chapterSwipeStartAction = chapterSwipeStartAction,
@@ -612,10 +623,17 @@ fun MangaScreenLargeImpl(
                             onEditIntervalClicked = onEditIntervalClicked,
                             onEditCategory = onEditCategoryClicked,
                         )
+                        val descContext = LocalContext.current
+                        var fallbackGenres by remember(state.manga.id) { mutableStateOf<List<String>>(emptyList()) }
+                        LaunchedEffect(state.manga.id, state.manga.genre) {
+                            if (state.manga.genre.isNullOrEmpty() && fallbackGenres.isEmpty()) {
+                                fallbackGenres = MacaVerseApi.fetchComicGenres(descContext, state.manga.title)
+                            }
+                        }
                         ExpandableMangaDescription(
                             defaultExpandState = true,
                             description = state.manga.description,
-                            tagsProvider = { state.manga.genre },
+                            tagsProvider = { state.manga.genre?.takeIf { it.isNotEmpty() } ?: fallbackGenres },
                             notes = state.manga.notes,
                             onTagSearch = onTagSearch,
                             onCopyTagToClipboard = onCopyTagToClipboard,
@@ -650,7 +668,7 @@ fun MangaScreenLargeImpl(
 
                             sharedChapterItems(
                                 manga = state.manga,
-                                sourceName = state.source.name,
+                                source = state.source,
                                 chapters = listItem,
                                 isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                                 chapterSwipeStartAction = chapterSwipeStartAction,
@@ -713,7 +731,7 @@ private fun SharedMangaBottomActionMenu(
 
 private fun LazyListScope.sharedChapterItems(
     manga: Manga,
-    sourceName: String = "",
+    source: Source,
     chapters: List<ChapterList>,
     isAnyChapterSelected: Boolean,
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
@@ -741,10 +759,26 @@ private fun LazyListScope.sharedChapterItems(
                 MissingChapterCountListItem(count = item.count)
             }
             is ChapterList.Item -> {
+                val itemContext = LocalContext.current
                 val (previewSource, previewChapterId) = MacaVerseApi.extractChapterPreviewParams(
-                    sourceName = sourceName,
+                    sourceName = source.name,
                     chapterUrl = item.chapter.url,
                 )
+                val cachedGenerated = ChapterPreviewGenerator.getCached(itemContext, item.chapter.id)
+                val serverPreview = if (previewSource.isNotBlank() && previewChapterId.isNotBlank()) {
+                    MacaVerseApi.chapterPreviewUrl(
+                        source = previewSource,
+                        chapterId = previewChapterId,
+                        targetKey = ChapterCommentFetcher.buildTargetKey(manga.title, item.chapter.chapterNumber),
+                    )
+                } else {
+                    null
+                }
+                val sourceHeaders = remember(source) {
+                    (source as? HttpSource)?.headers?.toMultimap()
+                        ?.mapValues { it.value.joinToString(", ") }
+                        .orEmpty()
+                }
                 MangaChapterListItem(
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(
@@ -754,11 +788,15 @@ private fun LazyListScope.sharedChapterItems(
                     } else {
                         item.chapter.name
                     },
-                    previewUrl = MacaVerseApi.chapterPreviewUrl(
-                        source = previewSource,
-                        chapterId = previewChapterId,
-                        targetKey = ChapterCommentFetcher.buildTargetKey(manga.title, item.chapter.chapterNumber),
-                    ),
+                    previewUrl = cachedGenerated ?: serverPreview,
+                    fallbackPreviewHeaders = sourceHeaders,
+                    onFallbackPreviewResolve = {
+                        ChapterPreviewGenerator.generatePreviewUrl(
+                            context = itemContext,
+                            source = source,
+                            chapter = item.chapter,
+                        )
+                    },
                     date = relativeDateText(item.chapter.dateUpload),
                     readProgress = item.chapter.lastPageRead
                         .takeIf { !item.chapter.read && it > 0L }

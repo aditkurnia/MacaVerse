@@ -61,6 +61,7 @@ data class MacaVerseComicDto(
     val sources: List<String> = emptyList(),
     val latestChapter: String? = null,
     val updatedAt: String? = null,
+    val genres: List<String> = emptyList(),
     val isProjectMacaVerse: Boolean = false,
     val isPinned: Boolean = false,
 ) {
@@ -309,6 +310,19 @@ object MacaVerseApi {
             logcat(LogPriority.WARN, e) { "Failed to fetch MacaVerse comics page=$page" }
             emptyList()
         }
+    }
+
+    suspend fun fetchComicGenres(
+        context: Context,
+        title: String,
+    ): List<String> = withContext(Dispatchers.IO) {
+        if (title.isBlank()) return@withContext emptyList()
+        val items = fetchComics(context = context, query = title.trim(), page = 1)
+        val normalized = title.trim().lowercase()
+        val matched = items.firstOrNull { it.title.trim().equals(normalized, ignoreCase = true) }
+            ?: items.firstOrNull { it.title.lowercase().contains(normalized.take(12)) }
+            ?: items.firstOrNull()
+        matched?.genres?.filter { it.isNotBlank() }.orEmpty()
     }
 
     suspend fun fetchAnnouncements(context: Context): List<MacaVerseAnnouncementDto> =

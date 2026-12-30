@@ -1722,77 +1722,79 @@ private fun ExtensionFilterRow(
             }
         }
 
-        // Extension / No Ekstensi Dropdown
-        Box(modifier = Modifier.weight(1f)) {
-            Surface(
-                color = MacaVerseColors.Card,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, MacaVerseColors.Border),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { sourceExpanded = true },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        // Extension / No Ekstensi Dropdown (hidden completely when user has no extensions installed)
+        if (availableSources.isNotEmpty()) {
+            Box(modifier = Modifier.weight(1f)) {
+                Surface(
+                    color = MacaVerseColors.Card,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MacaVerseColors.Border),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { sourceExpanded = true },
                 ) {
-                    Text(
-                        text = selectedLabel,
-                        color = MacaVerseColors.TextPrimary,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "▼",
-                        color = MacaVerseColors.TextSecondary,
-                        fontSize = 9.sp,
-                    )
-                }
-            }
-
-            DropdownMenu(
-                expanded = sourceExpanded,
-                onDismissRequest = { sourceExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            text = "No Ekstensi (MacaVerse)",
-                            fontWeight = FontWeight.Bold,
-                            color = MacaVerseColors.EmeraldLight,
+                            text = selectedLabel,
+                            color = MacaVerseColors.TextPrimary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
-                    },
-                    onClick = {
-                        sourceExpanded = false
-                        onPendingSourceChange(NO_EXTENSION_ID)
-                    },
-                )
-                HorizontalDivider(color = MacaVerseColors.Border)
-                availableSources.forEach { src ->
+                        Text(
+                            text = "▼",
+                            color = MacaVerseColors.TextSecondary,
+                            fontSize = 9.sp,
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = sourceExpanded,
+                    onDismissRequest = { sourceExpanded = false },
+                ) {
                     DropdownMenuItem(
-                        text = { Text(text = src.name) },
+                        text = {
+                            Text(
+                                text = "No Ekstensi (MacaVerse)",
+                                fontWeight = FontWeight.Bold,
+                                color = MacaVerseColors.EmeraldLight,
+                            )
+                        },
                         onClick = {
                             sourceExpanded = false
-                            onPendingSourceChange(src.id)
+                            onPendingSourceChange(NO_EXTENSION_ID)
+                        },
+                    )
+                    HorizontalDivider(color = MacaVerseColors.Border)
+                    availableSources.forEach { src ->
+                        DropdownMenuItem(
+                            text = { Text(text = src.name) },
+                            onClick = {
+                                sourceExpanded = false
+                                onPendingSourceChange(src.id)
+                            },
+                        )
+                    }
+                    HorizontalDivider(color = MacaVerseColors.Border)
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "+ Kelola Ekstensi (Terminal)",
+                                color = MacaVerseColors.TextSecondary,
+                            )
+                        },
+                        onClick = {
+                            sourceExpanded = false
+                            onOpenTerminal()
                         },
                     )
                 }
-                HorizontalDivider(color = MacaVerseColors.Border)
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = "+ Kelola Ekstensi (Terminal)",
-                            color = MacaVerseColors.TextSecondary,
-                        )
-                    },
-                    onClick = {
-                        sourceExpanded = false
-                        onOpenTerminal()
-                    },
-                )
             }
         }
 
