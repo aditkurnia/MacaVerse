@@ -838,9 +838,11 @@ private fun MangaFloatingButtons(
         commentsState = CommentsLoadState.Loading
         scope.launch {
             val client = context.applicationContext.appGraph.networkHelper.client
-            commentsState = ChapterCommentFetcher.fetchByTargetKey(
+            commentsState = ChapterCommentFetcher.fetchComicCommentsWithExternal(
                 client = client,
-                targetKey = targetKey,
+                mangaTitle = state.manga.title,
+                sourceName = state.source.name,
+                mangaUrl = state.manga.url,
             )
         }
     }

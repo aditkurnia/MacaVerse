@@ -483,7 +483,7 @@ private fun CommentItemCard(
                                 shape = RoundedCornerShape(4.dp),
                             ) {
                                 Text(
-                                    text = "VoraToon",
+                                    text = comment.externalSourceLabel ?: "VoraToon",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),

@@ -42,6 +42,7 @@ data class ChapterComment(
     val createdAt: String,
     val isSpoiler: Boolean = false,
     val isExternal: Boolean = false,
+    val externalSourceLabel: String? = null,
     val isAdminReply: Boolean = false,
     val likesCount: Int = 0,
     val likedByMe: Boolean = false,
@@ -101,6 +102,23 @@ private data class VpsUserDto(
 private data class VpsUploadResponseDto(
     val url: String = "",
     val error: String? = null,
+)
+
+@Serializable
+private data class ExternalCommentItemDto(
+    val id: Long = 0,
+    val authorName: String = "Anonim",
+    val authorAvatar: String? = null,
+    val content: String = "",
+    val createdAt: String = "",
+    val source: String? = null,
+    val isSpoiler: Boolean = false,
+)
+
+@Serializable
+private data class ExternalCommentsResponseDto(
+    val source: String? = null,
+    val comments: List<ExternalCommentItemDto> = emptyList(),
 )
 
 @Serializable
@@ -194,6 +212,118 @@ object ChapterCommentFetcher {
                 )
             },
         )
+    }
+
+    suspend fun fetchComicCommentsWithExternal(
+        client: OkHttpClient,
+        mangaTitle: String,
+        sourceName: String,
+        mangaUrl: String,
+    ): CommentsLoadState = withContext(Dispatchers.IO) {
+        val targetKey = buildTargetKey(mangaTitle, null)
+        val vpsResult = runCatching { fetchVpsComments(client, targetKey) }
+        val externalComments = runCatching {
+            fetchExternalDetailComments(client, mangaTitle, sourceName, mangaUrl)
+        }.getOrDefault(emptyList())
+
+        vpsResult.fold(
+            onSuccess = { (vpsComments, user) ->
+                CommentsLoadState.Success(
+                    comments = vpsComments + externalComments,
+                    currentUser = user,
+                    targetKey = targetKey,
+                    sourceName = sourceName,
+                    chapterUrl = null,
+                )
+            },
+            onFailure = { err ->
+                if (externalComments.isNotEmpty()) {
+                    CommentsLoadState.Success(
+                        comments = externalComments,
+                        currentUser = null,
+                        targetKey = targetKey,
+                        sourceName = sourceName,
+                        chapterUrl = null,
+                    )
+                } else {
+                    CommentsLoadState.Error(
+                        message = err.message ?: "Gagal memuat komentar",
+                        chapterUrl = null,
+                    )
+                }
+            },
+        )
+    }
+
+    private suspend fun fetchExternalDetailComments(
+        client: OkHttpClient,
+        mangaTitle: String,
+        sourceName: String,
+        mangaUrl: String,
+    ): List<ChapterComment> {
+        val lowerSource = sourceName.lowercase(Locale.ROOT)
+        val lowerUrl = mangaUrl.lowercase(Locale.ROOT)
+        val cleanPath = mangaUrl
+            .substringBefore("?")
+            .substringBefore("#")
+            .trimEnd('/')
+        val urlSegment = cleanPath.substringAfterLast('/', "").trim()
+
+        val titleSlug = mangaTitle
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+
+        val endpoints = buildList {
+            if (lowerSource.contains("shinigami") || lowerUrl.contains("shinigami")) {
+                if (urlSegment.isNotBlank()) {
+                    add("$VPS_BASE_URL/api/comments/external?source=shinigami&mangaId=${URLEncoder.encode(urlSegment, "UTF-8")}")
+                }
+            }
+            if (lowerSource.contains("voratoon") || lowerUrl.contains("voratoon")) {
+                val slug = urlSegment.ifBlank { titleSlug }
+                if (slug.isNotBlank()) {
+                    add("$VPS_BASE_URL/api/comments/external?source=voratoon&slug=${URLEncoder.encode(slug, "UTF-8")}")
+                }
+            } else if (titleSlug.isNotBlank()) {
+                add("$VPS_BASE_URL/api/comments/external?source=voratoon&slug=${URLEncoder.encode(titleSlug, "UTF-8")}")
+            }
+        }.distinct()
+
+        val result = mutableListOf<ChapterComment>()
+        var offsetId = -100_000L
+        for (url in endpoints) {
+            val dto = runCatching {
+                val req = GET(url = url, cache = CacheControl.FORCE_NETWORK)
+                val res = vpsClient(client).newCall(req).awaitSuccess()
+                json.decodeFromString<ExternalCommentsResponseDto>(res.body.string())
+            }.getOrNull() ?: continue
+
+            val defaultLabel = dto.source ?: if (url.contains("shinigami")) "Shinigami" else "VoraToon"
+            dto.comments.forEach { item ->
+                offsetId -= 1L
+                val safeId = if (item.id > 0L) -item.id - (if (defaultLabel == "Shinigami") 1_000_000L else 2_000_000L) else offsetId
+                result.add(
+                    ChapterComment(
+                        id = safeId,
+                        authorName = item.authorName.ifBlank { "Anonim" },
+                        authorUsername = null,
+                        avatarUrl = item.authorAvatar?.takeIf { it.isNotBlank() },
+                        content = item.content,
+                        imageUrl = null,
+                        createdAt = item.createdAt.take(10),
+                        isSpoiler = item.isSpoiler,
+                        isExternal = true,
+                        externalSourceLabel = item.source?.takeIf { it.isNotBlank() } ?: defaultLabel,
+                        isAdminReply = false,
+                        likesCount = 0,
+                        likedByMe = false,
+                        userId = null,
+                    ),
+                )
+            }
+        }
+        return result.distinctBy { it.id }
     }
 
     suspend fun fetch(
