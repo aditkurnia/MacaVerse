@@ -221,6 +221,12 @@ object MacaVerseApi {
     const val BASE_URL = "https://macaverse.my.id"
     const val LOGIN_URL = "$BASE_URL/api/auth/google"
 
+    fun isNoExtensionMode(context: Context): Boolean {
+        val prefs = context.getSharedPreferences("macaverse_search_history", Context.MODE_PRIVATE)
+        if (!prefs.contains("selected_source_id_v1")) return false
+        return prefs.getLong("selected_source_id_v1", -1L) == -1L
+    }
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
