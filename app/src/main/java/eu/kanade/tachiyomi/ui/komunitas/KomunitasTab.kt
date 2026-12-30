@@ -52,19 +52,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.reader.ReaderCommentsSheet
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.macaverse.CommunityComicAttachmentDto
 import eu.kanade.tachiyomi.data.macaverse.CommunityPostDto
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseApi
 import eu.kanade.tachiyomi.data.macaverse.MacaVerseColors
 import eu.kanade.tachiyomi.data.macaverse.formatRelativeTimeEpoch
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
+import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.comments.ChapterCommentFetcher
 import eu.kanade.tachiyomi.ui.reader.comments.CommentsLoadState
 import eu.kanade.tachiyomi.ui.reader.comments.VpsUser
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -87,6 +93,7 @@ data object KomunitasTab : Tab {
 
     @Composable
     override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val listState = rememberLazyListState()
@@ -104,6 +111,7 @@ data object KomunitasTab : Tab {
         var activePostComments by remember { mutableStateOf<CommunityPostDto?>(null) }
         var commentsState by remember { mutableStateOf<CommentsLoadState>(CommentsLoadState.Loading) }
         var isPostingComment by remember { mutableStateOf(false) }
+        var isOpeningComic by remember { mutableStateOf(false) }
 
         fun loadPosts(reset: Boolean) {
             scope.launch {
@@ -362,6 +370,26 @@ data object KomunitasTab : Tab {
                                     activePostComments = post
                                     loadCommentsForPost(post)
                                 },
+                                onComicClick = { comic ->
+                                    if (!isOpeningComic) {
+                                        isOpeningComic = true
+                                        context.toast("Membuka ${comic.title}...")
+                                        scope.launch {
+                                            val mangaId = MacaVerseApi.resolveMangaId(
+                                                context = context,
+                                                title = comic.title,
+                                                sourceHint = comic.sourceId,
+                                                mangaIdHint = comic.mangaId,
+                                            )
+                                            isOpeningComic = false
+                                            if (mangaId != null) {
+                                                navigator.push(MangaScreen(mangaId, true))
+                                            } else {
+                                                navigator.push(GlobalSearchScreen(searchQuery = comic.title))
+                                            }
+                                        }
+                                    }
+                                },
                             )
                         }
                     }
@@ -472,6 +500,7 @@ private fun CommunityPostCard(
     canLike: Boolean,
     onToggleLike: () -> Unit,
     onOpenComments: () -> Unit,
+    onComicClick: (CommunityComicAttachmentDto) -> Unit,
 ) {
     Surface(
         color = MacaVerseColors.Card,
@@ -579,7 +608,10 @@ private fun CommunityPostCard(
                         Surface(
                             color = MacaVerseColors.CardElevated,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, MacaVerseColors.Border),
+                            border = BorderStroke(1.dp, MacaVerseColors.EmeraldBorder),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onComicClick(comic) },
                         ) {
                             Row(
                                 modifier = Modifier.padding(6.dp),

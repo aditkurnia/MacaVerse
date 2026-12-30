@@ -95,6 +95,7 @@ import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import eu.kanade.tachiyomi.ui.browse.source.browse.SourceFilterDialog
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.more.ExtensionTerminalScreen
@@ -103,6 +104,7 @@ import eu.kanade.tachiyomi.ui.reader.comments.VpsUser
 import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
@@ -161,9 +163,18 @@ data object BerandaTab : Tab {
                 .distinctBy { it.id }
         }
 
-        // Default to "No Ekstensi (MacaVerse)" so Home always works immediately, even without extensions
+        // Default to first installed extension if available, otherwise "No Ekstensi (MacaVerse)"
         var selectedSourceId by rememberSaveable { mutableLongStateOf(NO_EXTENSION_ID) }
         var pendingSourceId by rememberSaveable { mutableLongStateOf(selectedSourceId) }
+        var initializedSource by rememberSaveable { mutableStateOf(false) }
+
+        LaunchedEffect(availableSources) {
+            if (!initializedSource && availableSources.isNotEmpty()) {
+                selectedSourceId = availableSources.first().id
+                pendingSourceId = selectedSourceId
+                initializedSource = true
+            }
+        }
         var activeTab by rememberSaveable { mutableStateOf("latest") } // latest | popular | project
         var searchOpen by rememberSaveable { mutableStateOf(false) }
         var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -172,6 +183,28 @@ data object BerandaTab : Tab {
         var banners by remember { mutableStateOf<List<BerandaBannerDto>>(emptyList()) }
         var announcements by remember { mutableStateOf<List<MacaVerseAnnouncementDto>>(emptyList()) }
         var currentUser by remember { mutableStateOf<VpsUser?>(null) }
+        var isOpeningComic by remember { mutableStateOf(false) }
+
+        val openMacaVerseComic: (MacaVerseComicDto) -> Unit = { comic ->
+            if (!isOpeningComic) {
+                isOpeningComic = true
+                scope.launch {
+                    val mangaId = MacaVerseApi.resolveMangaId(
+                        context = context,
+                        title = comic.title,
+                        sourceHint = comic.primarySource,
+                        mangaIdHint = comic.primaryId,
+                    )
+                    isOpeningComic = false
+                    if (mangaId != null) {
+                        navigator.push(MangaScreen(mangaId, true))
+                    } else {
+                        context.toast("Membuka pencarian untuk \"${comic.title}\"")
+                        navigator.push(GlobalSearchScreen(searchQuery = comic.title))
+                    }
+                }
+            }
+        }
 
         LaunchedEffect(Unit) {
             val client = context.applicationContext.appGraph.networkHelper.client
@@ -297,11 +330,7 @@ data object BerandaTab : Tab {
                 sectionsHeader = homeSectionsHeader,
                 activeTab = activeTab,
                 query = appliedQuery,
-                onComicClick = { comic ->
-                    context.startActivity(
-                        WebViewActivity.newIntent(context, comic.detailUrl, title = comic.title),
-                    )
-                },
+                onComicClick = openMacaVerseComic,
             )
         } else {
             ExtensionHomeBody(

@@ -6,7 +6,9 @@ import androidx.compose.ui.graphics.Color
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.Dispatchers
+import tachiyomi.domain.manga.model.Manga
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -288,6 +290,67 @@ object MacaVerseApi {
             val count = if (dto.likeCount > 0 || dto.likesCount == 0) dto.likeCount else dto.likesCount
             dto.liked to count
         }
+    }
+
+    /**
+     * Resolves a MacaVerse website comic directly to a local Manga DB id by querying
+     * installed extensions (prioritizing the matching sourceHint such as "voratoon" or "shinigami").
+     * Returns null only if no installed extension has a match.
+     */
+    suspend fun resolveMangaId(
+        context: Context,
+        title: String,
+        sourceHint: String = "",
+        mangaIdHint: String = "",
+    ): Long? = withContext(Dispatchers.IO) {
+        val graph = context.applicationContext.appGraph
+        val httpSources = graph.sourceManager.getOnlineSources()
+        if (httpSources.isEmpty()) return@withContext null
+
+        val hint = sourceHint.lowercase()
+        val ordered = httpSources.sortedByDescending { src ->
+            val name = src.name.lowercase()
+            when {
+                hint.isNotBlank() && name.contains(hint) -> 3
+                hint == "vr" && name.contains("voratoon") -> 3
+                hint == "sg" && name.contains("shinigami") -> 3
+                name.contains("voratoon") -> 2
+                name.contains("shinigami") -> 1
+                else -> 0
+            }
+        }
+
+        val normalizedTitle = title.trim().lowercase()
+        for (source in ordered.take(4)) {
+            val page = runCatching {
+                source.getSearchManga(1, title, source.getFilterList())
+            }.getOrNull() ?: continue
+
+            if (page.mangas.isEmpty()) continue
+            val matched = page.mangas.firstOrNull {
+                mangaIdHint.isNotBlank() && it.url.contains(mangaIdHint, ignoreCase = true)
+            }
+                ?: page.mangas.firstOrNull { it.title.trim().equals(normalizedTitle, ignoreCase = true) }
+                ?: page.mangas.firstOrNull { it.title.lowercase().contains(normalizedTitle.take(12)) }
+                ?: continue
+
+            val domainManga = Manga.create().copy(
+                source = source.id,
+                url = matched.url,
+                title = matched.title,
+                thumbnailUrl = matched.thumbnail_url,
+                artist = matched.artist,
+                author = matched.author,
+                description = matched.description,
+                status = matched.status.toLong(),
+                initialized = matched.initialized,
+            )
+            val saved = runCatching { graph.networkToLocalManga(domainManga) }.getOrNull()
+            if (saved != null && saved.id > 0) {
+                return@withContext saved.id
+            }
+        }
+        null
     }
 }
 
